@@ -111,9 +111,11 @@ def month_consumption(doc):
 
 
 def month_debits(doc):
+	# The year-end closing entry empties every expense account on 31 March; it is not the month's spending.
 	rows = frappe.db.sql(
 		"""select account, sum(debit - credit) from `tabGL Entry`
-		where company = %s and is_cancelled = 0 and posting_date between %s and %s group by account""",
+		where company = %s and is_cancelled = 0 and voucher_type != 'Period Closing Voucher'
+		and posting_date between %s and %s group by account""",
 		(doc.company, doc.period_start, doc.period_end),
 	)
 	return {account: flt(amount, 2) for account, amount in rows}

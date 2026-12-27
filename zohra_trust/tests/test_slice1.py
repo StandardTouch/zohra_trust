@@ -90,6 +90,16 @@ class TestBoardingAttendance(FrappeTestCase):
 		with self.assertRaises(frappe.ValidationError):
 			doc.validate()
 
+	def test_more_school_days_than_month_refused(self):
+		make_attendance(HOSTEL_A, "June", working_days=(30, 0)).fill_rows()  # a full month and a vacation are fine
+		for days in ((31, 22), (24, -1)):
+			with self.assertRaises(frappe.ValidationError):
+				make_attendance(HOSTEL_A, "June", working_days=days).fill_rows()
+		doc = self.filled("June")
+		doc.school_days[0].working_days = 31
+		with self.assertRaises(frappe.ValidationError):
+			doc.validate()
+
 	def test_school_without_working_days_refused(self):
 		doc = make_attendance(HOSTEL_A, "June")
 		doc.school_days = doc.school_days[:1]
@@ -138,6 +148,29 @@ class TestBoardingAttendance(FrappeTestCase):
 			frappe.set_user("Administrator")
 		frappe.get_doc("Boarding Attendance", doc.name).cancel()  # Administrator is not held to the window
 		self.assertEqual(frappe.db.get_value("Boarding Attendance", doc.name, "docstatus"), 2)
+
+
+class TestAttendanceAfterGirlsLeave(FrappeTestCase):
+	"""Promote marks leavers Completed or Left at a year's end; their earlier months must not lose them."""
+
+	def test_a_girl_still_counts_for_the_whole_months_she_was_here(self):
+		company = "Test Hostel L"
+		make_unit(company, "THL")
+		enrolments = {}
+		for n, (status, left_on, enrolment_status) in enumerate((("Passed Out", "2027-03-31", "Completed"), ("Left", "2026-06-30", "Left")), 1):
+			enrolments[status] = make_student(company, n)
+			frappe.db.set_value("Trust Student", enrolments[status].student, {"status": status, "leaving_date": left_on})
+			enrolments[status].db_set("status", enrolment_status)
+
+		def girls(month, year):
+			doc = make_attendance(company, month, year=year)
+			doc.fill_rows()
+			return {r.enrollment for r in doc.rows}
+
+		passed, left = enrolments["Passed Out"].name, enrolments["Left"].name
+		self.assertEqual(girls("June", 2026), {passed, left})
+		self.assertEqual(girls("July", 2026), {passed})
+		self.assertEqual(girls("March", 2027), {passed})
 
 
 class TestStrength(FrappeTestCase):

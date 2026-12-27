@@ -133,12 +133,12 @@ def month_purchases(month):
 	date = f"2026-{month:02d}-02"
 	stock_items = [{"item_code": i, "qty": q, "rate": a / q, "warehouse": STORE} for i, (q, a) in purchases.items()]
 	total = sum(a for _q, a in purchases.values())
-	pi = {"company": COMPANY, "supplier": "Cash purchase", "posting_date": date, "bill_date": date, "set_posting_time": 1, "update_stock": 1,
+	pi = {"company": COMPANY, "supplier": "General Supplier", "posting_date": date, "bill_date": date, "set_posting_time": 1, "update_stock": 1,
 		"set_warehouse": STORE, "is_paid": 1, "mode_of_payment": "Cash", "cash_bank_account": f"Cash - {ABBR}", "paid_amount": total, "items": stock_items}  # fmt: skip
 	save_submit("Store", "Purchase Invoice", pi)
 	nonstock = {h: a for h, a in heads.items() if h in HEAD_ACCOUNT}
 	total2 = sum(nonstock.values())
-	pi2 = {"company": COMPANY, "supplier": "Cash purchase", "posting_date": f"2026-{month:02d}-03", "bill_date": f"2026-{month:02d}-03", "set_posting_time": 1,
+	pi2 = {"company": COMPANY, "supplier": "General Supplier", "posting_date": f"2026-{month:02d}-03", "bill_date": f"2026-{month:02d}-03", "set_posting_time": 1,
 		"update_stock": 0, "is_paid": 1, "mode_of_payment": "Cash", "cash_bank_account": f"Cash - {ABBR}", "paid_amount": total2,
 		"items": [{"item_code": h, "qty": 1, "rate": a} for h, a in nonstock.items()]}  # fmt: skip
 	save_submit("Store", "Purchase Invoice", pi2)

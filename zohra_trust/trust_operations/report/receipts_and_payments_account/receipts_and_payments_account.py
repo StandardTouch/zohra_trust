@@ -12,6 +12,7 @@ def execute(filters=None):
 	filters = frappe._dict(filters or {})
 	if not (filters.company and filters.from_date and filters.to_date):
 		frappe.throw(_("Company, From Date and To Date are required"))
+	frappe.has_permission("Company", doc=filters.company, throw=True)  # the queries below do not check it
 	if getdate(filters.from_date) > getdate(filters.to_date):
 		frappe.throw(_("From Date cannot be after To Date"))
 	return get_columns(), get_data(filters)

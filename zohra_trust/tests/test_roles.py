@@ -1,10 +1,12 @@
 """Roles: the Principal cancels and amends through the screen path; Store runs a cycle; a User Permission limits a user to one Company."""
 
 import frappe
+from frappe.desk import query_report
 from frappe.desk.form.linked_with import get_submitted_linked_docs
 from frappe.desk.form.save import cancel
 from frappe.tests.utils import FrappeTestCase
 
+from zohra_trust.setup.permissions import keep_standard_permissions
 from zohra_trust.tests.helpers import bin_qty, consume, make_attendance, make_student, make_unit, purchase, seed_stock
 from zohra_trust.tests.test_cancel_screen import declared_ignore_list
 
@@ -125,17 +127,47 @@ class TestPrincipalCancelsAndAmends(FrappeTestCase):
 			as_user(PRINCIPAL, lambda d=d: screen_cancel(d.doctype, d.name))
 			self.assertEqual(frappe.db.get_value(d.doctype, d.name, "docstatus"), 2, d.doctype)
 
-	def test_principal_can_open_the_receipts_report(self):
-		from zohra_trust.trust_operations.report.receipts_and_payments_account.receipts_and_payments_account import execute
 
+class TestScreenPermissions(FrappeTestCase):
+	"""What the screens ask for, as each role: calling execute() directly skips the report permission."""
+
+	@classmethod
+	def setUpClass(cls):
+		super().setUpClass()
+		make_unit(COMPANY, ABBR)
+		make_unit(OTHER, OTHER_ABBR)
+		for email, role in ((PRINCIPAL, "Principal"), (ENTRY, "Data Entry"), (STORE, "Store")):
+			make_user(email, role)
+
+	def open_report(self, company=COMPANY):
+		filters = {"company": company, "from_date": "2026-04-01", "to_date": "2026-09-30"}
+		return query_report.run("Receipts and Payments Account", filters=filters)["result"]
+
+	def test_principal_and_data_entry_open_the_receipts_report(self):
 		voucher("Salaries", 100, "2026-06-20")
+		for user in (PRINCIPAL, ENTRY):
+			rows = as_user(user, self.open_report)
+			self.assertTrue(any(r["particulars"] == "Salaries" for r in rows), user)
 
-		def run():
-			self.assertTrue(frappe.has_permission("GL Entry", "read"))
-			return execute({"company": COMPANY, "from_date": "2026-04-01", "to_date": "2026-09-30"})
+	def test_a_user_limited_to_one_company_cannot_run_it_for_the_other(self):
+		make_user(LIMITED, "Data Entry")
+		if not frappe.db.exists("User Permission", {"user": LIMITED, "allow": "Company", "for_value": COMPANY}):
+			frappe.get_doc({"doctype": "User Permission", "user": LIMITED, "allow": "Company", "for_value": COMPANY}).insert()
+		frappe.clear_cache(user=LIMITED)
+		with self.assertRaises(frappe.PermissionError):
+			as_user(LIMITED, lambda: self.open_report(OTHER))
 
-		_columns, rows = as_user(PRINCIPAL, run)
-		self.assertTrue(any(r["particulars"] == "Salaries" for r in rows))
+	def test_every_role_that_bills_can_read_buying_settings(self):
+		for user in (PRINCIPAL, ENTRY, STORE):
+			self.assertTrue(as_user(user, lambda: frappe.has_permission("Buying Settings", "read")), user)
+
+	def test_standard_permissions_stay_beside_ours(self):
+		frappe.db.delete("Custom DocPerm", {"parent": "GL Entry", "role": ["in", ["Accounts Manager", "Auditor"]]})  # as an old site has it
+		keep_standard_permissions()
+		roles = set(frappe.get_all("Custom DocPerm", {"parent": "GL Entry"}, pluck="role"))
+		self.assertLessEqual({"Accounts Manager", "Accounts User", "Auditor", "Principal"}, roles)
+		keep_standard_permissions()
+		self.assertEqual(frappe.db.count("Custom DocPerm", {"parent": "GL Entry"}), len(roles))
 
 
 class TestStoreCycle(FrappeTestCase):

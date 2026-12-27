@@ -82,7 +82,7 @@ def purchase(abbr, company, date, rows, stock=True):
 		{
 			"doctype": "Purchase Invoice",
 			"company": company,
-			"supplier": "Cash purchase",
+			"supplier": "General Supplier",
 			"posting_date": date,
 			"bill_date": date,
 			"set_posting_time": 1,

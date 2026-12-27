@@ -1,0 +1,74 @@
+{
+ "creation": "2026-12-24 00:00:00",
+ "modified": "2026-12-24 00:00:00",
+ "modified_by": "Administrator",
+ "owner": "Administrator",
+ "docstatus": 0,
+ "idx": 0,
+ "doctype": "Workspace",
+ "name": "Zohra Trust",
+ "label": "Zohra Trust",
+ "title": "Zohra Trust",
+ "module": "Trust Operations",
+ "app": "zohra_trust",
+ "type": "Workspace",
+ "public": 1,
+ "standard": 1,
+ "icon": "home",
+ "sequence_id": 1.0,
+ "roles": [],
+ "links": [],
+ "shortcuts": [
+  {
+   "label": "Students",
+   "type": "DocType",
+   "link_to": "Trust Student"
+  },
+  {
+   "label": "Student Enrollment",
+   "type": "DocType",
+   "link_to": "Student Enrollment"
+  },
+  {
+   "label": "Attendance",
+   "type": "DocType",
+   "link_to": "Boarding Attendance"
+  },
+  {
+   "label": "Purchase Invoice",
+   "type": "DocType",
+   "link_to": "Purchase Invoice"
+  },
+  {
+   "label": "Material Consumption",
+   "type": "DocType",
+   "link_to": "Material Consumption"
+  },
+  {
+   "label": "Cash Bank Voucher",
+   "type": "DocType",
+   "link_to": "Cash Bank Voucher"
+  },
+  {
+   "label": "Food Expenditure Statement",
+   "type": "DocType",
+   "link_to": "Food Expenditure Statement"
+  },
+  {
+   "label": "Result Sheet",
+   "type": "DocType",
+   "link_to": "Result Sheet of Inmates"
+  },
+  {
+   "label": "Receipts and Payments",
+   "type": "Report",
+   "link_to": "Receipts and Payments Account"
+  },
+  {
+   "label": "Report Pack",
+   "type": "DocType",
+   "link_to": "Report Pack"
+  }
+ ],
+ "content": "[{\"id\": \"zt0\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Students\", \"col\": 3}}, {\"id\": \"zt1\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Student Enrollment\", \"col\": 3}}, {\"id\": \"zt2\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Attendance\", \"col\": 3}}, {\"id\": \"zt3\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Purchase Invoice\", \"col\": 3}}, {\"id\": \"zt4\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Material Consumption\", \"col\": 3}}, {\"id\": \"zt5\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Cash Bank Voucher\", \"col\": 3}}, {\"id\": \"zt6\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Food Expenditure Statement\", \"col\": 3}}, {\"id\": \"zt7\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Result Sheet\", \"col\": 3}}, {\"id\": \"zt8\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Receipts and Payments\", \"col\": 3}}, {\"id\": \"zt9\", \"type\": \"shortcut\", \"data\": {\"shortcut_name\": \"Report Pack\", \"col\": 3}}]"
+}

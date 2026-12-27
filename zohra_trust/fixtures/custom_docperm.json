@@ -498,5 +498,35 @@
   "role": "Principal",
   "permlevel": 0,
   "read": 1
+ },
+ {
+  "doctype": "Custom DocPerm",
+  "name": "zt-buying-settings-data-entry-48",
+  "parent": "Buying Settings",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Data Entry",
+  "permlevel": 0,
+  "read": 1
+ },
+ {
+  "doctype": "Custom DocPerm",
+  "name": "zt-buying-settings-store-49",
+  "parent": "Buying Settings",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Store",
+  "permlevel": 0,
+  "read": 1
+ },
+ {
+  "doctype": "Custom DocPerm",
+  "name": "zt-buying-settings-principal-50",
+  "parent": "Buying Settings",
+  "parenttype": "DocType",
+  "parentfield": "permissions",
+  "role": "Principal",
+  "permlevel": 0,
+  "read": 1
  }
 ]

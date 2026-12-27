@@ -2,6 +2,10 @@ import frappe
 from frappe.utils import getdate
 
 
+GENERAL_SUPPLIER = "General Supplier"
+BANK_MODES = ("Cheque", "Bank Draft", "Wire Transfer")
+
+
 def create_unit(
 	company,
 	abbr,
@@ -15,12 +19,24 @@ def create_unit(
 	"""One-call site setup for a unit. Safe to run again: existing records are kept."""
 	create_company(company, abbr)
 	warehouse = create_warehouse("Hostel Store", company, abbr)
-	create_supplier("Cash purchase")
+	create_supplier(GENERAL_SUPPLIER)
 	create_accounts(company, abbr)
 	create_cash_mode(company, abbr)
 	create_bank(company, abbr, bank_name)
+	create_bank_modes(company, abbr)
 	create_items(company, abbr, warehouse)
 	return create_profile(company, unit_type, warehouse, sanctioned_strength, grant_rate, effective_from, order_reference)
+
+
+def create_bank_modes(company, abbr):
+	"""Cheque, bank draft and transfer pay from the unit's bank account; without it ERPNext stops with Missing Account."""
+	for name in BANK_MODES:
+		if not frappe.db.exists("Mode of Payment", name):
+			frappe.get_doc({"doctype": "Mode of Payment", "mode_of_payment": name, "type": "Bank"}).insert()
+		mode = frappe.get_doc("Mode of Payment", name)
+		if not any(row.company == company for row in mode.accounts):
+			mode.append("accounts", {"company": company, "default_account": f"Bank - {abbr}"})
+			mode.save()
 
 
 def create_company(company, abbr):

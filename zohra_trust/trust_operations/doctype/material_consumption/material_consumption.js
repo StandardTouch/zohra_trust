@@ -55,6 +55,7 @@ frappe.ui.form.on("Material Consumption", {
 				frm.clear_table("items");
 				(r.message || []).forEach((row) => frm.add_child("items", row));
 				frm.refresh_field("items");
+				frm.dirty();
 			});
 	},
 });

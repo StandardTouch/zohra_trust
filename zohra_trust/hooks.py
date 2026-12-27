@@ -293,4 +293,19 @@ doc_events = {
 	},
 }
 
-after_migrate = ["zohra_trust.setup.schema.add_missing_custom_field_columns"]
+after_migrate = [
+	"zohra_trust.setup.schema.add_missing_custom_field_columns",
+	"zohra_trust.setup.permissions.keep_standard_permissions",
+]
+after_sync = "zohra_trust.setup.permissions.keep_standard_permissions"  # install does not run after_migrate
+
+# Company mode (spec 11)
+app_include_js = ["company_mode.bundle.js", "step_bar.bundle.js", "home_pending.bundle.js"]
+web_include_js = "company_login.bundle.js"
+permission_query_conditions = {"*": "zohra_trust.utils.active_company.query_conditions"}
+after_request = ["zohra_trust.utils.active_company.vary_on_company"]
+before_request = ["zohra_trust.utils.active_company.guard_report"]
+doc_events["*"] = {
+	event: "zohra_trust.utils.active_company.guard"
+	for event in ("onload", "validate", "before_submit", "before_cancel", "before_update_after_submit", "on_trash")
+}

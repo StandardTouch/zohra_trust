@@ -126,7 +126,7 @@ flowchart TB
 | Journal Entry | custom_cash_bank_voucher | Link (Cash Bank Voucher), read-only | Marks entries made by a voucher |
 | Stock Entry | custom_material_consumption | Link (Material Consumption), read-only | Marks entries made by Material Consumption |
 
-**Site setup (`create_unit`).** Creates the Company with Perpetual Inventory off; accounts below; Warehouse "Hostel Store"; Supplier "Cash purchase"; items; the Trust Unit Profile.
+**Site setup (`create_unit`).** Creates the Company with Perpetual Inventory off; accounts below; Warehouse "Hostel Store"; Supplier "General Supplier"; items; the Trust Unit Profile.
 
 - Receipts (Cash Bank Voucher account heads): income account "Govt. grant received" (rp head in: Govt. grant received); income account "Bank interest" (rp head in: Bank interest); a trust account "Zohra trust" (rp head in: Loan from Zohra trust; rp head out: Transfer to Zohra trust).
 - Payments: expense accounts named exactly as the report's rows: Food, Vegetables, Mutton, Milk, Fuel, Detergent, Salaries, GESCOM, Education, Miscellaneous. The Receipts and Payments row (rp head out) is Food for Food, Vegetables, Mutton and Milk; every other account's rp head out is its own name. The printed Food Expenditure Statement rows use these account names, so Salaries and GESCOM print as written in the report.
@@ -502,7 +502,7 @@ Show `guardians` only when `has_guardian` is ticked. Show `leaving_destination` 
 **Student Enrollment.** Name is `ENR-{academic_year}-{student}`, which makes a second enrollment for the same year impossible. `validate`: `register_sl_no` unique within unit and academic year; count of enrollments with status Planned or Enrolled for the same unit and year, including this one, must not exceed `get_unit_sanction(unit, enrollment_date or today).strength`; else raise "Sanctioned strength reached".
 
 **Boarding Attendance.** Name `BAT-{abbr}-{YYYY}-{MM}`; one per company and month.
-- `fill_rows()`: academic_year = the Trust Academic Year containing the period; take Student Enrollments of the company and year with status Enrolled, ordered by `register_sl_no`; `calendar_days` = days in the month; `hostel_days` = `calendar_days` (girls do not leave mid-year; if `enrollment_date` falls inside the month, count from that date); `school_working_days` = the working days of her school from the `school_days` table; `school_days_present` = that value; copy sanctioned strength, grant rate and rule from `get_unit_sanction(company, period_end)`; `grant_amount` = the full monthly rate for every row when the rule is Full month per student.
+- `fill_rows()`: academic_year = the Trust Academic Year containing the period; take Student Enrollments of the company and year with status Enrolled, and those since marked Completed or Left (by Promote) whose `leaving_date` is on or after the period end, ordered by `register_sl_no`; `calendar_days` = days in the month; `hostel_days` = `calendar_days` (girls do not leave mid-year; if `enrollment_date` falls inside the month, count from that date); `school_working_days` = the working days of her school from the `school_days` table; `school_days_present` = that value; copy sanctioned strength, grant rate and rule from `get_unit_sanction(company, period_end)`; `grant_amount` = the full monthly rate for every row when the rule is Full month per student.
 - `validate`: `students_on_roll` must not exceed the sanctioned strength; days must not exceed calendar days and working days; call `assert_period_open`. Totals: `total_hostel_days`, `total_school_days_present`, `total_grant`.
 
 **Material Consumption.** One per company and `posting_date` (docstatus below 2).
@@ -516,7 +516,7 @@ Show `guardians` only when `has_guardian` is ticked. Show `leaving_destination` 
 2. One line per Item with `custom_on_food_statement`, in `custom_statement_order`: `old_qty` = the real stock quantity of the item in the unit's warehouse at 23:59:59 on the day before `period_start` (the Stock Ledger, with the time given so that entries made late that day count); `old_rate` = the closing `balance_amount / balance_qty` of the previous statement for that item, or the stock valuation rate when there is no earlier statement (or it closed with no quantity); `old_amount` = `old_qty * old_rate`; `purchased_qty` and `purchased_amount` = sums over the month's submitted Purchase Invoice items for that item and company; `purchased_rate` = amount / quantity; `consumed_qty` = sum over the month's submitted Material Consumption items.
 3. `total_qty = old_qty + purchased_qty`; `total_amount = old_amount + purchased_amount`.
 4. `expenditure_amount`: if `consumed_qty == total_qty` then `total_amount`; else if `purchased_qty > 0` then `consumed_qty * purchased_rate`; else `consumed_qty * old_rate`. Balance quantity and amount are total minus consumed and total minus expenditure.
-5. One line per Account with `custom_on_food_statement`: `purchased_amount` = net debit in the month from GL Entry for that account and company (this picks up Vegetables, Mutton, Milk and Fuel from purchase invoices, and Salaries and GESCOM from vouchers); total, expenditure and purchased are equal; balance is zero.
+5. One line per Account with `custom_on_food_statement`: `purchased_amount` = net debit in the month from GL Entry for that account and company, leaving out the year-end Period Closing Voucher (this picks up Vegetables, Mutton, Milk and Fuel from purchase invoices, and Salaries and GESCOM from vouchers); total, expenditure and purchased are equal; balance is zero.
 6. Totals: `total_opening` sum of `old_amount`; `total_purchase` sum of `purchased_amount`; `total_available` the two added; `total_expenditure`; `total_closing` sum of `balance_amount`.
 - `validate` on submit: previous statement exists unless `is_opening`; warn if an item's `balance_qty` differs from the Bin quantity at period end.
 
@@ -528,7 +528,7 @@ Show `guardians` only when `has_guardian` is ticked. Show `leaving_destination` 
 
 **Receipts and Payments Account (script report).** Filters: company, from_date, to_date. Opening and closing cash and bank from the GL at those dates. For every voucher in the period that touches a cash or bank account, group the counter-accounts by `custom_rp_head_in` when money came in and by `custom_rp_head_out` when it went out. Output two columns (Receipts, Payments) with the opening and closing balances, so that total receipts equal total payments.
 
-**Roles.** Data Entry: create, write and submit own Material Consumption, Cash Bank Voucher, Boarding Attendance, Food Expenditure Statement, Result Sheet of Inmates, Purchase Invoice and Student Enrollment; read the masters. Store: Purchase Invoice, Material Consumption and Food Expenditure Statement. Principal: everything, cancel at any time, edit masters, close months. A User Permission on Company limits each user to their unit. Any number of users can hold each role. Every entry records who made it (the standard owner field), and Track Changes is on for all custom DocTypes.
+**Roles.** Data Entry: create, write and submit own Material Consumption, Cash Bank Voucher, Boarding Attendance, Food Expenditure Statement, Result Sheet of Inmates, Purchase Invoice and Student Enrollment; read the masters. Store: Purchase Invoice, Material Consumption and Food Expenditure Statement. Principal: everything, cancel at any time, edit masters, close months. Data Entry, Store and Principal can also read Buying Settings, which the bill screen asks for. These permissions are added beside ERPNext's standard ones, never instead of them. The Receipts and Payments Account is opened by Principal and Data Entry. A User Permission on Company limits each user to their unit. Any number of users can hold each role. Every entry records who made it (the standard owner field), and Track Changes is on for all custom DocTypes.
 
 ## 7. Defaults chosen where Zohra has not answered
 
@@ -668,3 +668,96 @@ The Receipts and Payments Account has these rows. Receipts: Opening balance (Cas
 ### 10.3 Names that are ours and never print
 
 Material Consumption (the client's own word for daily use), Cash Bank Voucher, Trust Student, Student Enrollment, Trust Unit Profile, Trust Class, Trust Exam, Trust School, Trust Academic Year, Trust Settings, Unit Sanction. On screens a child is a "student"; the department's word "inmates" appears only on report pages.
+## 11. Company mode (change request, December 2026)
+
+**Status: draft, waiting for review.** Where this section disagrees with sections 0 to 10, this section wins. In particular, the target is now Frappe and ERPNext **v16** (not v15), and more than one unit is in scope.
+
+### 11.1 Problem
+
+The same users enter data for several units (Zohra Minority Girls Hostel, Zohra Destitute Home, more later). While working for one unit they can pick another unit's company, warehouse or account by mistake. Existing features work and keep their behaviour.
+
+Company mode prevents mistakes. It is **not** a security control: a user may switch to any company they are allowed to use. Permissions are handled separately, later.
+
+### 11.2 What is shared and what is separated
+
+| Shared by all units | Separated by company (field) |
+|---|---|
+| Item, Supplier | Account, Warehouse, Cost Center, Bank Account, Employee (`company`) |
+| Trust Class, Trust Exam, Trust Academic Year, Trust School | Purchase Invoice, Stock Entry, Stock Reconciliation, Journal Entry, Payment Entry, GL Entry, Stock Ledger Entry, Accounting Period (`company`) |
+| Trust Settings | Material Consumption, Cash Bank Voucher, Boarding Attendance, Food Expenditure Statement, Result Sheet of Inmates, Report Pack (`company`) |
+| | Student Enrollment (`unit`), Trust Student (`home_unit`) |
+
+Stock quantities are per company because they are held per warehouse. `Trust School.company` is not used for filtering.
+
+### 11.3 Behaviour
+
+1. **One active company per browser.** Changing it in one tab changes every tab: the others reload. A tab with unsaved entries asks before reloading. It is asked again after every login.
+2. **Picker.** A tab with no active company shows one choice per company that is not a group when none is active. Nothing else can be used until a company is picked.
+3. **Always visible.** The whole screen wears the company colour: the same sidebar of daily screens everywhere, a frame around the window, a tab at the top centre with the company **name** (click it to switch; choosing another company asks "Do you want to shift to …?" first), and primary buttons such as Save in the same colour. The picker is a compact list with a colour dot per company.
+4. **Filtering.** Lists, link dropdowns and searches show only the active company's records.
+5. **Company field.** Filled with the active company and read-only on every form that has one.
+6. **Guard.** The server refuses to open, save, submit, cancel or delete a document of another company, with a message that names both companies and says to switch. A method that creates documents (submit, `promote()`) is covered by the same guard.
+7. **Reports.** The company filter is fixed to the active company, and the server refuses another one. This is needed because reports query the database directly and are not covered by list filtering.
+8. **No active company sent** (background jobs, scripts, tests, API clients): behaviour is unchanged.
+
+### 11.4 Home
+
+After picking, the user lands on the **Zohra Trust** Workspace shared by all units, with shortcuts to Student, Student Enrollment, Purchase Invoice, Material Consumption, Cash Bank Voucher, Boarding Attendance, Food Expenditure Statement, Result Sheet of Inmates, Report Pack and the Receipts and Payments Account.
+
+### 11.5 Technical design (proposed)
+
+- The browser keeps the company in `localStorage` and sends it with every Desk request in the header `X-Zohra-Company`.
+- `utils/active_company.py` reads the header and checks that it names a non-group company. Every DocType with a `company` link is separated; `Student Enrollment.unit` and `Trust Student.home_unit` are the two exceptions; `Company` and `Trust School` are not separated.
+- Lists, link dropdowns and searches: `permission_query_conditions` hooks.
+- Guard: `doc_events` hooks (`onload` for opening, `validate`, `before_submit`, `before_cancel`, `on_trash`). Not `has_permission` hooks, because Frappe skips them for Administrator.
+- The header is added to jQuery requests and to `fetch` requests (v16 uses both).
+- Link searches are cached by the browser, so responses carry `Vary: X-Zohra-Company` (`after_request` hook).
+- The first picker is a plain Desk dialog. Frappe UI islands (part of core Frappe v16) may be used later to improve it and other Desk screens.
+- Frame, name tab and button colour are plain CSS and JavaScript. Colours currently follow the alphabetical order of companies. A colour field on Trust Unit Profile is added only if the client wants to choose.
+- Server code that uses `frappe.get_all` or SQL is not filtered by the hooks and must filter by company itself.
+
+### 11.6 Parent company
+
+`Zohra Trust` is a group company (Is Group) with the units as children, with Allow Account Creation Against Child Company turned on. `create_unit` takes the parent company. It has no entries of its own (to be confirmed). On the test site the unit companies are created again under it.
+
+### 11.7 Build order and acceptance tests
+
+One slice at a time, with review after each.
+
+7. **Trial.** Header, filter on Warehouse and Purchase Invoice only. Plain picker and a button that shows the company. Pass when the dropdown and the list show only the active company, and a change in one tab reaches the other. If it fails, stop and report.
+8. **Picker and bar.** Pass when a login asks for a company and the bar matches the choice after reload.
+9. **Filtering.** Pass when, for every DocType in the right column of 11.2, a list and a link search under one company return nothing from the other.
+10. **Guard and reports.** Pass when open, save, submit, cancel, delete and each report are refused for the other company, and all of them behave as before without the header. All earlier tests still pass.
+11. **Workspace.** Pass when every shortcut opens a filtered screen.
+12. **Parent company.** Pass when a third unit is added with `create_unit` alone and appears in the picker.
+
+### 11.8 Open questions
+
+1. Which features does the Destitute Home use (students, attendance, food statement, results)? If units differ, the Workspace shortcuts must follow the `tracks_*` flags.
+2. Does Zohra Trust have its own bank account or entries?
+3. Is a combined Trust-level report needed?
+4. When a student moves between units, is changing `home_unit` enough?
+
+## 12. Step bar (change request, December 2026)
+
+**Status: trial on Material Consumption only.** A bar on top of a form shows the steps in order, marks the finished ones, highlights the current one and says in one sentence what to do next. It reads the form; it stores nothing and changes no business rule.
+
+Material Consumption: Date, Items (Copy Yesterday or add, check quantities), Save, Submit. A submitted entry shows every step done. A cancelled entry shows no bar.
+
+Later, after the trial is approved: the other daily and monthly forms, and a "what is pending" list on the home page.
+
+Purchase Invoice: Supplier, Items (quantity and rate; Update Stock for food), Payment (now: Is Paid and mode; later: unticked), Save, Submit. Nothing is filled automatically.
+
+Cash Bank Voucher: Type (Receipt or Payment, Cash or Bank, bank account), Account and amount, Save, Submit.
+
+Boarding Attendance: Month, School days, Girls (Fill Girls), Save, Submit.
+
+Food Expenditure Statement: Month, Fill, Save, Submit.
+
+Boarding Attendance refuses school days below 0 or above the days in the month.
+
+Result Sheet of Inmates: Exam, Students, Marks, Save, Next class (Final only), Submit, Promote (Final only).
+
+Report Pack: Period, Save, Preview, Download PDF.
+
+Home page: a pending-work list for the active company only (`api/pending_work.py`): today's consumption, last month's attendance and food statement, unsubmitted entries, unpaid bills, Final sheet not promoted. Each line shows only to a user who can do it, and opens the screen.

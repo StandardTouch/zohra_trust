@@ -29,6 +29,8 @@ def working_days_by_school(doc):
 		if row.school in days:
 			frappe.throw(_("School {0} appears twice in School Working Days").format(row.school))
 		days[row.school] = cint(row.working_days)
+		if not 0 <= days[row.school] <= doc.calendar_days:
+			frappe.throw(_("School {0}: Days school ran must be between 0 and {1}").format(row.school, doc.calendar_days))
 	return days
 
 
@@ -41,6 +43,19 @@ def grant_for(doc, hostel_days):
 	return rate  # Full month per student
 
 
+def students_of(doc):
+	"""The year's Enrolled students, and those Promote has since closed who were here for the whole month."""
+	students = frappe.get_all(
+		"Student Enrollment",
+		filters={"unit": doc.company, "academic_year": doc.academic_year, "status": ["in", ["Enrolled", "Completed", "Left"]]},
+		fields=STUDENT_FIELDS + ["student", "status"],
+		order_by="register_sl_no asc",
+	)
+	gone = [s.student for s in students if s.status != "Enrolled"]
+	stayed = set(frappe.get_all("Trust Student", {"name": ["in", gone], "leaving_date": [">=", doc.period_end]}, pluck="name"))
+	return [s for s in students if s.status == "Enrolled" or s.student in stayed]
+
+
 def fill_rows(doc):
 	"""Replace rows with one per Enrolled student of the company and academic year."""
 	if not (doc.company and doc.month and doc.year):
@@ -48,13 +63,7 @@ def fill_rows(doc):
 	set_period(doc)
 	set_sanction(doc)
 	days = working_days_by_school(doc)
-	students = frappe.get_all(
-		"Student Enrollment",
-		filters={"unit": doc.company, "academic_year": doc.academic_year, "status": "Enrolled"},
-		fields=STUDENT_FIELDS,
-		order_by="register_sl_no asc",
-	)
-	students = [s for s in students if not s.enrollment_date or getdate(s.enrollment_date) <= doc.period_end]
+	students = [s for s in students_of(doc) if not s.enrollment_date or getdate(s.enrollment_date) <= doc.period_end]
 	missing = sorted({s.school for s in students if s.school not in days})
 	if missing:
 		frappe.throw(_("Add working days for: {0}").format(", ".join(missing)))
