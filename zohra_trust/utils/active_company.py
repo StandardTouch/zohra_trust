@@ -1,5 +1,6 @@
 """Company mode (spec 11): the company a browser tab is working in, the list filter and the guard."""
 
+from contextlib import contextmanager
 from urllib.parse import unquote
 
 import frappe
@@ -36,6 +37,22 @@ def get_active_company():
 	return None
 
 
+@contextmanager
+def unit_setup(company):
+	"""Lets an administrator write the records of the one company being set up, while working in another.
+
+	Only the guard looks at this, and only for that company: lists, reports and every other company
+	stay as they are. Native permissions still apply. Nothing in a request can set it.
+	"""
+	frappe.only_for("System Manager")
+	previous = frappe.flags.zohra_setup_company
+	frappe.flags.zohra_setup_company = company
+	try:
+		yield
+	finally:
+		frappe.flags.zohra_setup_company = previous
+
+
 def query_conditions(user=None, doctype=None):
 	company = get_active_company()
 	field = company and doctype and company_field(doctype)
@@ -54,7 +71,7 @@ def guard(doc, method=None):
 		return
 	field = company_field(doc.doctype)
 	other = field and doc.get(field)
-	if other and other != company:
+	if other and other not in (company, frappe.flags.zohra_setup_company):
 		frappe.throw(
 			_("You are working in {0}. This {1} belongs to {2}. Change the company to continue.").format(
 				company, _(doc.doctype), other

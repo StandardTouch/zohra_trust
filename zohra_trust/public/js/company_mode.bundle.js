@@ -21,8 +21,7 @@
 		["Classes", "Trust Class", "DocType", "list"],
 		["Settings", "Trust Settings", "DocType", "settings"],
 	];
-	// shortcut: colours follow the alphabetical order of companies; add the colour field when the client wants to choose
-	const COLOURS = ["#c2410c", "#15803d", "#1d4ed8", "#7e22ce", "#0f766e", "#be123c"];
+	const FALLBACK_COLOUR = "#c2410c"; // a company with no unit profile
 	const active = () => localStorage.getItem(KEY);
 	const same_origin = (url) => new URL(url, location.href).origin === location.origin;
 	const initials = (name) => name.split(/\s+/).map((word) => word[0]).join("").slice(0, 3);
@@ -40,9 +39,13 @@
 	};
 
 	const get_companies = () =>
-		frappe.db.get_list("Company", { filters: { is_group: 0 }, pluck: "name", order_by: "name asc" }).then((list) =>
-			list.map((row, i) => ({ name: row.name || row, colour: COLOURS[i % COLOURS.length] }))
-		);
+		frappe
+			.xcall("zohra_trust.api.company.units")
+			.then(({ units, message }) => {
+				const list = units.map((unit) => ({ ...unit, colour: unit.colour || FALLBACK_COLOUR }));
+				list.message = message;
+				return list;
+			});
 
 	function choose(name) {
 		localStorage.setItem(KEY, name);
@@ -59,11 +62,13 @@
 	}
 
 	function rows(companies, target) {
-		companies.forEach(({ name, colour }) => {
+		companies.forEach(({ name, colour, logo }) => {
 			const row = $('<button type="button" class="zohra-row"><i></i><span></span><em></em></button>')
 				.on("click", () => shift(name))
 				.appendTo(target);
-			row.find("i").css("background", colour);
+			const mark = row.find("i").css("background-color", colour);
+			if (logo) mark.css("background-image", `url("${encodeURI(logo)}")`);
+			else mark.text(initials(name));
 			row.find("span").text(name);
 			row.find("em").text(name === active() ? "✓" : "");
 		});
@@ -82,10 +87,12 @@
 			const dialog = new frappe.ui.Dialog({
 				title: __("Choose a company"),
 				size: "small",
-				static: true,
+				static: !!companies.length,
 				fields: [{ fieldtype: "HTML", fieldname: "list" }],
 			});
 			rows(companies, dialog.fields_dict.list.$wrapper);
+			const note = companies.message || (!companies.length && __("No unit is ready yet. A System Manager can see why in Trust Settings, button Check units."));
+			if (note) $('<p class="text-muted"></p>').text(note).appendTo(dialog.fields_dict.list.$wrapper);
 			dialog.show();
 		});
 	}
@@ -169,13 +176,13 @@
 				.zohra-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px;
 					background: none; text-align: left; font-size: 14px; color: var(--text-color); }
 				.zohra-row:hover, .zohra-row:focus-visible { background: var(--control-bg); }
-				.zohra-row i { width: 10px; height: 10px; border-radius: 50%; } .zohra-row span { flex: 1; } .zohra-row em { font-style: normal; }`
+				.zohra-row i { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 600; color: #fff; background-size: cover; flex: none; } .zohra-row span { flex: 1; } .zohra-row em { font-style: normal; }`
 			)
 			.appendTo(document.head);
 		if (!active()) return pick();
 		// new forms start in the active company
 		frappe.boot.user.defaults.company = active();
 		pin_sidebar();
-		get_companies().then((companies) => wear((companies.find((c) => c.name === active()) || {}).colour || COLOURS[0]));
+		get_companies().then((companies) => wear((companies.find((c) => c.name === active()) || {}).colour || FALLBACK_COLOUR));
 	});
 })();

@@ -146,6 +146,7 @@ Single. Naming: values in tabSingles. Trust-wide settings and the officer bearer
 |---|---|---|---|
 | trust_name | Data | R | Printed on every report |
 | registration_no | Data |  |  |
+| root_company | Link |  | → Company. Label Parent Company; see section 11 |
 | current_academic_year | Link |  | → Trust Academic Year. Default for new enrollments |
 | correction_window_days | Int |  | Default 1: days a user may still cancel or amend their own entry |
 | officer_bearers | Table |  | → Officer Bearer |
@@ -237,6 +238,7 @@ Master. Naming: the Company. One per unit: what the unit tracks, its sanction hi
 |---|---|---|---|
 | company | Link | R U | → Company |
 | unit_type | Select | R | Hostel, Destitute Home, School, ITI, Trust |
+| colour | Color |  | The unit's screen colour; see section 11 |
 | tracks_residents | Check |  | Turns on students, enrollments and Boarding Attendance |
 | tracks_food_statement | Check |  | Turns on the Food Expenditure Statement |
 | tracks_results | Check |  | Turns on the Result Sheet of Inmates |
@@ -668,75 +670,56 @@ The Receipts and Payments Account has these rows. Receipts: Opening balance (Cas
 ### 10.3 Names that are ours and never print
 
 Material Consumption (the client's own word for daily use), Cash Bank Voucher, Trust Student, Student Enrollment, Trust Unit Profile, Trust Class, Trust Exam, Trust School, Trust Academic Year, Trust Settings, Unit Sanction. On screens a child is a "student"; the department's word "inmates" appears only on report pages.
-## 11. Company mode (change request, December 2026)
+## 11. Company mode (approved change, December 2026)
 
-**Status: draft, waiting for review.** Where this section disagrees with sections 0 to 10, this section wins. In particular, the target is now Frappe and ERPNext **v16** (not v15), and more than one unit is in scope.
+Where this section disagrees with sections 0 to 10, this section wins. The target is Frappe and ERPNext **v16**, and more than one unit is in scope. It replaces the earlier draft of this section ("not a security control").
 
-### 11.1 Problem
+### User contract
 
-The same users enter data for several units (Zohra Minority Girls Hostel, Zohra Destitute Home, more later). While working for one unit they can pick another unit's company, warehouse or account by mistake. Existing features work and keep their behaviour.
+All operational users can select every configured subsidiary under Zohra Trust. Keep existing role and document restrictions for actions, reports, fields and modules. Do not add a per-user company whitelist or silently remove existing native restrictions. Report conflicting assignments for review. Selecting a unit changes the current working context only.
 
-Company mode prevents mistakes. It is **not** a security control: a user may switch to any company they are allowed to use. Permissions are handled separately, later.
+Zohra Trust is the group. Zohra Destitute Home and Zohra Minority Girls Hostel are the current operating units. Discover future non-group descendants dynamically using the configured root, company tree and ready Trust Unit Profiles. Never match company names, suffixes or colours in business logic. Exclude unrelated companies, incomplete units and intermediate groups. Explain setup problems to authorised administrators.
 
-### 11.2 What is shared and what is separated
+Assume group reporting only for this release. Section 11.6 leaves independent head-office accounting unconfirmed. Do not create head-office books or reclassify existing entries. Loans from and transfers to the trust remain unit-side postings through the existing liability account. Do not generate a second entry in the parent.
 
-| Shared by all units | Separated by company (field) |
+### Desk behaviour
+
+1. New login opens a mandatory accessible picker. Show full names, logo or initials, stable colour, and separate read-only Group overview. No automatic last-company choice. Show a meaningful empty state. On reload preserve the validated selection for the same session.
+2. Keep the active name visible on desktop and mobile. Use colour as a secondary cue. Hide and populate company, unit or home_unit on ordinary operational forms where safe. Use a locked visible value when needed for clarity. Preserve administration and intentional multi-company setup screens.
+3. Confirm switching. Protect unsaved work in every tab. A stale form may preserve local edits for recovery but may never save into the newly selected company. One login session shares one selection across tabs. Separate device sessions remain independent.
+4. Restore the same permitted list or report with dates preserved and all company-specific filters reset. Clear prior results before rendering. Forms return home. Old links offer an explicit switch when permitted. Never switch silently.
+5. Reuse the workspace, pending work and step bars. Show role-appropriate actions and only features enabled by the active profile. Provide quick entry for admissions, attendance, consumption, bills, vouchers and reports. Dashboard figures must use live permitted data, show date range and distinguish zero from unavailable.
+6. Group overview has a distinct read-only route and server operation. Show units side by side with date filters, students, attendance, purchases, food expense, bank balances and outstanding bills. Use the same sources as each unit report. Count unique students if identities support it, otherwise label summed enrolments. Label simple sums as unit totals, avoid double counting transfers and never claim statutory consolidation. Suppress restricted figures including derived totals. Drill-down uses the regular switch flow.
+
+### Ownership rules
+
+| Class | Scope |
 |---|---|
-| Item, Supplier | Account, Warehouse, Cost Center, Bank Account, Employee (`company`) |
-| Trust Class, Trust Exam, Trust Academic Year, Trust School | Purchase Invoice, Stock Entry, Stock Reconciliation, Journal Entry, Payment Entry, GL Entry, Stock Ledger Entry, Accounting Period (`company`) |
-| Trust Settings | Material Consumption, Cash Bank Voucher, Boarding Attendance, Food Expenditure Statement, Result Sheet of Inmates, Report Pack (`company`) |
-| | Student Enrollment (`unit`), Trust Student (`home_unit`) |
+| Direct company | Account, Warehouse, Cost Center, company Bank Account, Employee, accounting and stock documents, ledgers, purchasing, payment, reconciliation and accounting periods |
+| Trust operations | Material Consumption, Cash Bank Voucher, Boarding Attendance, Food Expenditure Statement, Result Sheet of Inmates, Report Pack and Trust Unit Profile by company |
+| Special | Student Enrollment by unit and Trust Student by home_unit. Preserve historical enrollment ownership and investigate legitimate transfers before enforcing link equality |
+| Derived | Stock balances by Warehouse, child rows by parent, attachments and print by referenced document, report output by source filters and current rights |
+| Shared | Item, Supplier, UOM, Item Group, Trust Class, Trust Exam, Trust Academic Year, Trust School and shared Trust Settings. Scope embedded company defaults, balances, dashboards and links separately |
+| Administrative | Company tree, onboarding, shared master maintenance and configuration require existing admin rights. Ordinary company links expose only the active unit except the authorised selector |
 
-Stock quantities are per company because they are held per warehouse. `Trust School.company` is not used for filtering.
+A blank owner never makes an operational record shared. Inventory every other installed DocType reachable by staff and classify it before release. Handle party bank accounts separately from company banks. Shared master edits must preserve other companies’ hidden child rows. Make those tables read-only for ordinary users if a safe partial update is unavailable.
 
-### 11.3 Behaviour
+### Preserve business rules
 
-1. **One active company per browser.** Changing it in one tab changes every tab: the others reload. A tab with unsaved entries asks before reloading. It is asked again after every login.
-2. **Picker.** A tab with no active company shows one choice per company that is not a group when none is active. Nothing else can be used until a company is picked.
-3. **Always visible.** The whole screen wears the company colour: the same sidebar of daily screens everywhere, a frame around the window, a tab at the top centre with the company **name** (click it to switch; choosing another company asks "Do you want to shift to …?" first), and primary buttons such as Save in the same colour. The picker is a compact list with a colour dot per company.
-4. **Filtering.** Lists, link dropdowns and searches show only the active company's records.
-5. **Company field.** Filled with the active company and read-only on every form that has one.
-6. **Guard.** The server refuses to open, save, submit, cancel or delete a document of another company, with a message that names both companies and says to switch. A method that creates documents (submit, `promote()`) is covered by the same guard.
-7. **Reports.** The company filter is fixed to the active company, and the server refuses another one. This is needed because reports query the database directly and are not covered by list filtering.
-8. **No active company sent** (background jobs, scripts, tests, API clients): behaviour is unchanged.
+Keep INR, April–March, perpetual inventory off, expense at purchase, quantities in stock and existing voucher, cancellation, closing, grant, attendance, results and filed PDF logic. Resolve sanctioned strength with get_unit_sanction(company, date). Preserve existing feature flags. No new inter-unit transfer workflow. Use native company defaults, item defaults and Mode of Payment accounts first. Extend Trust Unit Profile for missing unit preferences such as stable colour. Reuse Company logo and letterhead. Support independent numbering where configured without renaming posted documents.
 
-### 11.4 Home
+### Build status
 
-After picking, the user lands on the **Zohra Trust** Workspace shared by all units, with shortcuts to Student, Student Enrollment, Purchase Invoice, Material Consumption, Cash Bank Voucher, Boarding Attendance, Food Expenditure Statement, Result Sheet of Inmates, Report Pack and the Receipts and Payments Account.
+Phase 1 (company tree and onboarding) is built. The server-side session selection, the access rules, the Desk behaviour and the Group overview above are later phases; until then the earlier browser header still carries the chosen company.
 
-### 11.5 Technical design (proposed)
+### Phase 1 as built
 
-- The browser keeps the company in `localStorage` and sends it with every Desk request in the header `X-Zohra-Company`.
-- `utils/active_company.py` reads the header and checks that it names a non-group company. Every DocType with a `company` link is separated; `Student Enrollment.unit` and `Trust Student.home_unit` are the two exceptions; `Company` and `Trust School` are not separated.
-- Lists, link dropdowns and searches: `permission_query_conditions` hooks.
-- Guard: `doc_events` hooks (`onload` for opening, `validate`, `before_submit`, `before_cancel`, `on_trash`). Not `has_permission` hooks, because Frappe skips them for Administrator.
-- The header is added to jQuery requests and to `fetch` requests (v16 uses both).
-- Link searches are cached by the browser, so responses carry `Vary: X-Zohra-Company` (`after_request` hook).
-- The first picker is a plain Desk dialog. Frappe UI islands (part of core Frappe v16) may be used later to improve it and other Desk screens.
-- Frame, name tab and button colour are plain CSS and JavaScript. Colours currently follow the alphabetical order of companies. A colour field on Trust Unit Profile is added only if the client wants to choose.
-- Server code that uses `frappe.get_all` or SQL is not filtered by the hooks and must filter by company itself.
-
-### 11.6 Parent company
-
-`Zohra Trust` is a group company (Is Group) with the units as children, with Allow Account Creation Against Child Company turned on. `create_unit` takes the parent company. It has no entries of its own (to be confirmed). On the test site the unit companies are created again under it.
-
-### 11.7 Build order and acceptance tests
-
-One slice at a time, with review after each.
-
-7. **Trial.** Header, filter on Warehouse and Purchase Invoice only. Plain picker and a button that shows the company. Pass when the dropdown and the list show only the active company, and a change in one tab reaches the other. If it fails, stop and report.
-8. **Picker and bar.** Pass when a login asks for a company and the bar matches the choice after reload.
-9. **Filtering.** Pass when, for every DocType in the right column of 11.2, a list and a link search under one company return nothing from the other.
-10. **Guard and reports.** Pass when open, save, submit, cancel, delete and each report are refused for the other company, and all of them behave as before without the header. All earlier tests still pass.
-11. **Workspace.** Pass when every shortcut opens a filtered screen.
-12. **Parent company.** Pass when a third unit is added with `create_unit` alone and appears in the picker.
-
-### 11.8 Open questions
-
-1. Which features does the Destitute Home use (students, attendance, food statement, results)? If units differ, the Workspace shortcuts must follow the `tracks_*` flags.
-2. Does Zohra Trust have its own bank account or entries?
-3. Is a combined Trust-level report needed?
-4. When a student moves between units, is changing `home_unit` enough?
+- `Trust Settings.root_company` (label Parent Company): a group company, changed only by a System Manager, never cleared once set.
+- `Trust Unit Profile.colour`: filled automatically, refused if white text on it is hard to read.
+- A unit is offered when it is a non-group company under the parent and ready: parent currency, Perpetual Inventory off, its own default cash and payable accounts and cost centre, a Cash payment account, a company Bank Account, a Trust Unit Profile, its own Ration Warehouse (if it keeps a store or food statement) and, if students live there, a sanction row. An expired or future sanction, and a missing Letter Head or logo, are warnings only.
+- Before a parent company is chosen, only companies with a Trust Unit Profile are offered. A parent that is not a group company offers nothing.
+- Setup: Trust Settings, buttons Set up a unit (preview, then create) and Check units. It is all or nothing, keeps what exists, and never moves a company.
+- "Receives a grant" is asked in the setup dialog only. When ticked, a grant rate above 0 is required.
 
 ## 12. Step bar (change request, December 2026)
 

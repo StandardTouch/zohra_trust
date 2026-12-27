@@ -21,6 +21,13 @@
    "label": "Registration No"
   },
   {
+   "fieldname": "root_company",
+   "fieldtype": "Link",
+   "label": "Parent Company",
+   "options": "Company",
+   "description": "The group company. Its ready units appear in the company picker. Only a System Manager can change it"
+  },
+  {
    "fieldname": "current_academic_year",
    "fieldtype": "Link",
    "label": "Current Academic Year",
@@ -73,6 +80,7 @@
  "field_order": [
   "trust_name",
   "registration_no",
+  "root_company",
   "current_academic_year",
   "correction_window_days",
   "sb_ob",

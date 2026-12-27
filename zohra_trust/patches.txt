@@ -7,3 +7,4 @@ zohra_trust.patches.rename_officer_bearer
 # Patches added in this section will be executed after doctypes are migrated
 zohra_trust.patches.rename_leave_to_left_with_tc
 zohra_trust.patches.general_supplier_and_bank_modes
+zohra_trust.patches.unit_colours

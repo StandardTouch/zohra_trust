@@ -19,7 +19,7 @@ class TestCompanyMode(FrappeTestCase):
 		frappe.local.request = None
 
 	def test_unit_setup_links_bank_payment_modes(self):
-		create_unit("Mode Test C", "MTC")
+		create_unit("Mode Test C", "MTC", sanctioned_strength=150, grant_rate=850, effective_from="2026-04-01")
 		for mode in BANK_MODES:
 			account = frappe.db.get_value("Mode of Payment Account", {"parent": mode, "company": "Mode Test C"}, "default_account")
 			self.assertEqual(account, "Bank - MTC", mode)
