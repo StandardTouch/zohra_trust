@@ -1,8 +1,7 @@
-// Company mode (spec 11): all tabs of the browser work in one company and say so on every request.
-// The whole screen wears that company's colour, so nobody has to read to know where they are.
+// Company mode (spec 11): the server holds the company of this login session. A tab only remembers what it
+// last heard, says so on every request, and is refused when that is out of date.
 (() => {
-	const KEY = "zohra_company";
-	const HEADER = "X-Zohra-Company";
+	const PING = "zohra_company_ping"; // tells other tabs to ask the server again; carries no company
 	const HOME = "/desk/zohra-trust";
 	const SHELL = "Trust Operations";
 	const SPECIAL_FIELDS = { "Student Enrollment": "unit", "Trust Student": "home_unit" };
@@ -22,35 +21,53 @@
 		["Settings", "Trust Settings", "DocType", "settings"],
 	];
 	const FALLBACK_COLOUR = "#c2410c"; // a company with no unit profile
-	const active = () => localStorage.getItem(KEY);
+	// this tab's belief: {company, revision, mode, units, setup, message}
+	let tab = {};
+	const active = () => tab.company;
 	const same_origin = (url) => new URL(url, location.href).origin === location.origin;
 	const initials = (name) => name.split(/\s+/).map((word) => word[0]).join("").slice(0, 3);
+	const own_headers = () =>
+		tab.company ? { "X-Zohra-Company": encodeURIComponent(tab.company), "X-Zohra-Revision": tab.revision } : {};
 
-	$(document).on("ajaxSend", (event, xhr, options) => {
-		if (active() && same_origin(options.url)) xhr.setRequestHeader(HEADER, encodeURIComponent(active()));
-	});
+	// every request says what this tab believes: jQuery, file uploads and plain XMLHttpRequest alike
+	const { open, send } = XMLHttpRequest.prototype;
+	XMLHttpRequest.prototype.open = function (method, url, ...rest) {
+		this.zohra_url = url;
+		return open.call(this, method, url, ...rest);
+	};
+	XMLHttpRequest.prototype.send = function (body) {
+		if (this.zohra_url && same_origin(this.zohra_url))
+			Object.entries(own_headers()).forEach(([name, value]) => this.setRequestHeader(name, value));
+		return send.call(this, body);
+	};
 
 	const real_fetch = window.fetch.bind(window);
 	window.fetch = (input, init) => {
-		if (!active() || !same_origin(input.url || input)) return real_fetch(input, init);
+		if (!tab.company || !same_origin(input.url || input)) return real_fetch(input, init);
 		const headers = new Headers((init && init.headers) || input.headers);
-		headers.set(HEADER, encodeURIComponent(active()));
+		Object.entries(own_headers()).forEach(([name, value]) => headers.set(name, value));
 		return real_fetch(input, { ...init, headers });
 	};
 
-	const get_companies = () =>
-		frappe
-			.xcall("zohra_trust.api.company.units")
-			.then(({ units, message }) => {
-				const list = units.map((unit) => ({ ...unit, colour: unit.colour || FALLBACK_COLOUR }));
-				list.message = message;
-				return list;
-			});
+	const fetch_state = () => frappe.xcall("zohra_trust.api.company.state", {}, "GET");
 
-	function choose(name) {
-		localStorage.setItem(KEY, name);
-		location.assign(HOME);
+	// keep the list or report being looked at; a single record belongs to the old company, so go home
+	function reload() {
+		const view = frappe.get_route()[0];
+		location.assign(view === "List" || view === "query-report" ? location.pathname : HOME);
 	}
+
+	function select(company, revision) {
+		return frappe
+			.xcall("zohra_trust.api.company.switch", { company, revision })
+			.then((selected) => {
+				Object.assign(tab, selected);
+				localStorage.setItem(PING, Date.now());
+				return selected;
+			});
+	}
+
+	const choose = (name) => select(name, tab.revision).then(reload);
 
 	// A first choice needs no question; leaving a company does
 	function shift(name) {
@@ -61,8 +78,8 @@
 		frappe.confirm(message, () => choose(name));
 	}
 
-	function rows(companies, target) {
-		companies.forEach(({ name, colour, logo }) => {
+	function rows(state, target) {
+		const add = (name, colour, logo) => {
 			const row = $('<button type="button" class="zohra-row"><i></i><span></span><em></em></button>')
 				.on("click", () => shift(name))
 				.appendTo(target);
@@ -71,28 +88,65 @@
 			else mark.text(initials(name));
 			row.find("span").text(name);
 			row.find("em").text(name === active() ? "✓" : "");
-		});
+		};
+		state.units.forEach((unit) => add(unit.name, unit.colour || FALLBACK_COLOUR, unit.logo));
+		if (state.setup && state.setup.length) {
+			$('<div class="text-muted zohra-heading"></div>').text(__("Setup only (no entries)")).appendTo(target);
+			state.setup.forEach((name) => add(name, "#525252"));
+		}
 	}
 
 	// First choice after login: a small list that cannot be skipped. Later changes: a menu under the name tab.
 	function pick() {
 		if ($(".zohra-menu").length) return $(".zohra-menu").remove();
-		get_companies().then((companies) => {
+		fetch_state().then((state) => {
 			if (active()) {
 				const menu = $('<div class="zohra-menu"></div>').appendTo(document.body);
-				rows(companies, menu);
+				rows(state, menu);
 				setTimeout(() => $(document).one("click", () => menu.remove()));
 				return;
 			}
+			const choices = state.units.length + (state.setup || []).length;
 			const dialog = new frappe.ui.Dialog({
 				title: __("Choose a company"),
 				size: "small",
-				static: !!companies.length,
+				static: !!state.units.length,
 				fields: [{ fieldtype: "HTML", fieldname: "list" }],
 			});
-			rows(companies, dialog.fields_dict.list.$wrapper);
-			const note = companies.message || (!companies.length && __("No unit is ready yet. A System Manager can see why in Trust Settings, button Check units."));
+			rows(state, dialog.fields_dict.list.$wrapper);
+			const note = state.message || (!choices && __("No unit is ready yet. A System Manager can see why in Trust Settings, button Check units."));
 			if (note) $('<p class="text-muted"></p>').text(note).appendTo(dialog.fields_dict.list.$wrapper);
+			dialog.show();
+		});
+	}
+
+	// The session's company changed under this tab. Nothing on screen is thrown away without asking.
+	let recovering = false;
+	function company_changed() {
+		if (recovering) return;
+		recovering = true;
+		fetch_state().then((state) => {
+			if (!(window.cur_frm && cur_frm.is_dirty())) return location.assign(HOME);
+			const mine = tab.company;
+			// switched away and back: the same company, but this screen is older than the selection
+			const back = state.company === mine;
+			const dialog = new frappe.ui.Dialog({
+				title: __("Company changed"),
+				static: true,
+				fields: [{ fieldtype: "HTML", fieldname: "text" }],
+				primary_action_label: back ? __("Continue in {0}", [mine]) : __("Switch back to {0}", [mine]),
+				primary_action: () =>
+					(back ? Promise.resolve(Object.assign(tab, { revision: state.revision })) : select(mine, state.revision)).then(() => {
+						recovering = false;
+						dialog.hide();
+						frappe.show_alert(__("You are back in {0}. Save your entry.", [frappe.utils.escape_html(mine)]));
+					}),
+				secondary_action_label: __("Discard and reload"),
+				secondary_action: () => location.assign(HOME),
+			});
+			dialog.fields_dict.text.$wrapper.text(
+				__("This screen belongs to {0}. The session now works in {1}. Your unsaved entries are still here.", [mine, state.company || "-"])
+			);
 			dialog.show();
 		});
 	}
@@ -148,24 +202,17 @@
 			.appendTo(document.body);
 	}
 
-	// Another tab changed the company: follow it. A form with unsaved entries is not thrown away without asking.
 	window.addEventListener("storage", (event) => {
-		if (event.key !== KEY || !event.newValue) return;
-		if (!(window.cur_frm && cur_frm.is_dirty())) return location.assign(HOME);
-		const dialog = new frappe.ui.Dialog({
-			title: __("Company changed to {0}", [frappe.utils.escape_html(event.newValue)]),
-			static: true,
-			fields: [{ fieldtype: "HTML", options: __("Unsaved entries on this screen will be lost.") }],
-			primary_action_label: __("Reload"),
-			primary_action: () => location.assign(HOME),
-		});
-		dialog.show();
+		if (event.key !== PING || !tab.revision) return;
+		fetch_state().then((state) => state.revision !== tab.revision && company_changed());
 	});
 
-	// a record of another company is not drawn, so closing the message must not leave a blank page
 	$(document).on("ajaxError", (event, xhr, options) => {
-		if (!options.url.includes("frappe.desk.form.load.getdoc") || !(xhr.responseText || "").includes("Wrong Company")) return;
-		$(document).one("hidden.bs.modal", () => frappe.set_route("zohra-trust"));
+		if (xhr.status === 409 && (xhr.responseText || "").includes("CompanyChanged")) return company_changed();
+		// a record of another company is not drawn, so closing the message must not leave a blank page
+		if (!options.url.includes("frappe.desk.form.load.getdoc")) return;
+		if (xhr.status === 403 || (xhr.responseText || "").includes("Wrong Company"))
+			$(document).one("hidden.bs.modal", () => frappe.set_route("zohra-trust"));
 	});
 
 	$(document).on("app_ready", () => {
@@ -176,13 +223,18 @@
 				.zohra-row { display: flex; align-items: center; gap: 10px; width: 100%; padding: 8px 10px; border: 0; border-radius: 6px;
 					background: none; text-align: left; font-size: 14px; color: var(--text-color); }
 				.zohra-row:hover, .zohra-row:focus-visible { background: var(--control-bg); }
+				.zohra-heading { padding: 10px 10px 4px; font-size: 12px; }
 				.zohra-row i { width: 28px; height: 28px; border-radius: 50%; display: flex; align-items: center; justify-content: center; font-style: normal; font-size: 11px; font-weight: 600; color: #fff; background-size: cover; flex: none; } .zohra-row span { flex: 1; } .zohra-row em { font-style: normal; }`
 			)
 			.appendTo(document.head);
-		if (!active()) return pick();
-		// new forms start in the active company
-		frappe.boot.user.defaults.company = active();
-		pin_sidebar();
-		get_companies().then((companies) => wear((companies.find((c) => c.name === active()) || {}).colour || FALLBACK_COLOUR));
+		tab = frappe.boot.zohra || {}; // known before any screen can save
+		fetch_state().then((state) => {
+			tab = state;
+			if (!active()) return pick();
+			// new forms start in the active company; the stored user default is not touched
+			frappe.boot.user.defaults.company = active();
+			pin_sidebar();
+			wear((state.units.find((unit) => unit.name === active()) || {}).colour || FALLBACK_COLOUR);
+		});
 	});
 })();

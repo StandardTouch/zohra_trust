@@ -12,6 +12,7 @@ import json
 
 import frappe
 
+from zohra_trust.tests.helpers import login_session
 from zohra_trust.setup.create_unit import create_unit
 from zohra_trust.tests.helpers import SCHOOLS, make_masters
 from zohra_trust.trust_operations.report.receipts_and_payments_account.receipts_and_payments_account import execute as rp_report
@@ -47,7 +48,8 @@ def desk(user, action, doc, doctype=None):
 	frappe.set_user(USERS[user])
 	frappe.local.response.docs = []
 	try:
-		savedocs(json.dumps(doc, default=str), action)
+		with login_session(COMPANY):  # the desk posts these calls
+			savedocs(json.dumps(doc, default=str), action)
 	finally:
 		frappe.set_user("Administrator")
 	return json.loads(json.dumps(frappe.local.response.docs[-1], default=str))
@@ -60,7 +62,8 @@ def button(user, doc, method):
 	frappe.set_user(USERS[user])
 	frappe.local.response.docs = []
 	try:
-		run_doc_method(method, docs=json.dumps(doc, default=str))
+		with login_session(COMPANY):
+			run_doc_method(method, docs=json.dumps(doc, default=str))
 	finally:
 		frappe.set_user("Administrator")
 	return json.loads(json.dumps(frappe.local.response.docs[-1].as_dict(), default=str))
@@ -73,7 +76,6 @@ def save_submit(user, doctype, doc):
 
 def setup():
 	frappe.flags.in_test = True
-	frappe.local.request = frappe._dict(method="POST")  # the desk posts these calls
 	for role, email in USERS.items():
 		frappe.get_doc({"doctype": "User", "email": email, "first_name": role, "send_welcome_email": 0, "roles": [{"role": role}]}).insert()
 	if not frappe.db.exists("Fiscal Year", "2025-2026"):

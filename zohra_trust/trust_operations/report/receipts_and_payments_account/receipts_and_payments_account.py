@@ -2,6 +2,8 @@ import frappe
 from frappe import _
 from frappe.utils import flt, getdate
 
+from zohra_trust.utils.active_company import require_company
+
 # An empty cell is None: Frappe prints a missing key as 0.00 but null as blank.
 # Rows of the filed report come first, in its order; any other head follows alphabetically.
 RECEIPT_ORDER = ["Loan from Zohra trust", "Bank interest", "Govt. grant received"]
@@ -12,6 +14,7 @@ def execute(filters=None):
 	filters = frappe._dict(filters or {})
 	if not (filters.company and filters.from_date and filters.to_date):
 		frappe.throw(_("Company, From Date and To Date are required"))
+	require_company(filters.company)
 	frappe.has_permission("Company", doc=filters.company, throw=True)  # the queries below do not check it
 	if getdate(filters.from_date) > getdate(filters.to_date):
 		frappe.throw(_("From Date cannot be after To Date"))

@@ -710,7 +710,7 @@ Keep INR, April–March, perpetual inventory off, expense at purchase, quantitie
 
 ### Build status
 
-Phase 1 (company tree and onboarding) is built. The server-side session selection, the access rules, the Desk behaviour and the Group overview above are later phases; until then the earlier browser header still carries the chosen company.
+Phase 1 (company tree and onboarding) and Phase 2 (server-held session selection and ownership rules) are built. Full coverage of reports and other access surfaces, the Desk behaviour and the Group overview above are later phases. A browser header no longer chooses the company; only a token caller names it per request. A browser write must carry the revision of the selection its screen was drawn under. Queued imports and bulk actions carry company and user inside the job.
 
 ### Phase 1 as built
 

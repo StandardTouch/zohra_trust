@@ -179,3 +179,12 @@ def eligible_units():
 		return [n for n in names if not ready[n][0]]
 	with_profile = frappe.get_all("Trust Unit Profile", pluck="company")
 	return frappe.get_all("Company", filters={"is_group": 0, "name": ["in", with_profile]}, pluck="name", order_by="name asc") if with_profile else []
+
+
+def is_eligible(company):
+	"""The same rule as `eligible_units`, for one company."""
+	if frappe.db.get_value("Company", company, "is_group") != 0:
+		return False
+	if root_company():
+		return is_under(company, root_company()) and not readiness_many([company])[company][0]
+	return bool(frappe.db.exists("Trust Unit Profile", company))

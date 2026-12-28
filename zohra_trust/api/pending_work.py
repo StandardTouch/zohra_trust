@@ -4,7 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import add_months, getdate, today
 
-from zohra_trust.utils.active_company import get_active_company
+from zohra_trust.utils import company_context
 from zohra_trust.utils.dates import month_bounds
 
 # doctype: what its drafts are called on the home page
@@ -29,7 +29,8 @@ def can(doctype, ptype="read"):
 @frappe.whitelist()
 def pending_work():
 	"""Lines of {label, doctype} plus one of: names (open it or list them) or values (start a new one)."""
-	company = get_active_company()
+	context = company_context.current()
+	company = context and context.mode == "work" and context.company
 	if not company:
 		return []
 	lines = []

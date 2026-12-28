@@ -5,6 +5,7 @@ from frappe import _
 from frappe.utils import cint, flt
 
 from zohra_trust.setup.create_unit import ACCOUNTS, BANK_MODES, create_unit, needs_bank, stored_company_name
+from zohra_trust.utils import company_context
 from zohra_trust.utils.active_company import unit_setup
 from zohra_trust.utils.unit_accounts import bank_ledger_problem, bank_ledgers, ledgers
 from zohra_trust.utils.units import (
@@ -39,6 +40,23 @@ def units():
 	rows = frappe.get_list("Company", filters={"name": ["in", names]}, fields=["name", "company_logo"], order_by="name asc", limit_page_length=0)
 	colours = dict(frappe.get_all("Trust Unit Profile", filters={"name": ["in", names]}, fields=["name", "colour"], as_list=True))
 	return {"units": [{"name": r.name, "logo": r.company_logo, "colour": colours.get(r.name)} for r in rows], "message": message}
+
+
+@frappe.whitelist()
+def state():
+	"""What a tab needs when it loads: the session's company and revision, and what it may choose."""
+	context = company_context.current()
+	out = units()
+	if setup := company_context.setup_companies():
+		out["setup"] = setup
+	value = company_context.stored() if company_context.interactive() else None
+	out.update(company=context and context.company, mode=context and context.mode, revision=(value or {}).get("revision", ""))
+	return out
+
+
+@frappe.whitelist(methods=["POST"])
+def switch(company, revision=None):
+	return company_context.switch(company, revision)
 
 
 def parse(values):

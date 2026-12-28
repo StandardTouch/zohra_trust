@@ -301,11 +301,24 @@ after_sync = "zohra_trust.setup.permissions.keep_standard_permissions"  # instal
 
 # Company mode (spec 11)
 app_include_js = ["company_mode.bundle.js", "step_bar.bundle.js", "home_pending.bundle.js"]
-web_include_js = "company_login.bundle.js"
 permission_query_conditions = {"*": "zohra_trust.utils.active_company.query_conditions"}
+has_permission = {"*": "zohra_trust.utils.active_company.has_permission"}
+auth_hooks = ["zohra_trust.utils.active_company.check_request"]  # after token login, unlike before_request
 after_request = ["zohra_trust.utils.active_company.vary_on_company"]
-before_request = ["zohra_trust.utils.active_company.guard_report"]
+on_logout = "zohra_trust.utils.company_context.forget"
+# ERPNext clears the whole site cache on ordinary admin saves; that must not sign everyone out of their company
+persistent_cache_keys = ["zohra_company|*"]
+override_whitelisted_methods = {
+	"frappe.core.doctype.data_import.data_import.form_start_import": "zohra_trust.api.queued.form_start_import",
+	"frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs": "zohra_trust.api.queued.submit_cancel_or_update_docs",
+	"frappe.desk.reportview.delete_items": "zohra_trust.api.queued.delete_items",
+	"frappe.model.workflow.bulk_workflow_approval": "zohra_trust.api.queued.bulk_workflow_approval",
+}
+extend_bootinfo = ["zohra_trust.utils.active_company.extend_bootinfo"]
 doc_events["*"] = {
 	event: "zohra_trust.utils.active_company.guard"
-	for event in ("onload", "validate", "before_submit", "before_cancel", "before_update_after_submit", "on_trash")
+	for event in (
+		"onload", "before_validate", "validate", "before_submit", "before_cancel", "before_update_after_submit",
+		"before_change", "on_trash", "before_rename",
+	)
 }

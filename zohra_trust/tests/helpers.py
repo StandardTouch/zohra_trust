@@ -1,7 +1,10 @@
+from contextlib import contextmanager
+
 import frappe
 
 from zohra_trust.setup.create_unit import create_unit
 from zohra_trust.setup.seed_classes import seed_classes
+from zohra_trust.utils import company_context
 
 SCHOOLS = ("Zohra English Medium", "Zohra Kannada Medium")
 DEFAULT_CLASSES = ("Class 8", "Class 9", "Class 10")  # the classes make_student cycles through; their marks come from seed_classes
@@ -13,6 +16,24 @@ from zohra_trust.setup.master_data import make_masters  # noqa: E402,F401
 def make_unit(company, abbr, strength=150, rate=850):
 	make_masters()
 	return create_unit(company, abbr, sanctioned_strength=strength, grant_rate=rate)
+
+
+@contextmanager
+def login_session(company=None):
+	"""A browser session in this process that selected `company` the way the picker does."""
+	sid = frappe.session.sid
+	frappe.local.request = frappe._dict(headers={}, method="POST", path="/")
+	frappe.session.sid = frappe.generate_hash()
+	try:
+		if company:
+			revision = company_context.switch(company)["revision"]
+			# what the tab says on every request from now on
+			frappe.local.request.headers = {company_context.REVISION_HEADER: revision}
+		yield
+	finally:
+		company_context.forget()
+		frappe.session.sid = sid
+		frappe.local.request = None
 
 
 def make_student(company, n, status="Enrolled", enrollment_date="2026-04-01", academic_year="2026-27", register=None, trust_class=None, guardian=None):

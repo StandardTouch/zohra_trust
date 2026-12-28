@@ -1,12 +1,12 @@
 # Implementation record
 
-Updated 27 December 2026. Nothing is committed, pushed or deployed.
+Updated 28 December 2026. Phase 1 and Phase 2 with its hardening (2.1) are committed locally. Nothing is pushed or deployed.
 
 | Slice | State | Revision and files | Tests and evidence | Open issues |
 |---|---|---|---|---|
 | 0 Baseline | Done | feature/advanced-company-mode-v16 from 8e08b66 | 130 tests passed, 0 failed, 0 skipped before any change; sandbox a to e passed | See notes |
 | 1 Onboarding | Reviewed | Local commit on the feature branch | 154 tests passed, 0 failed, 0 skipped; ZT-01 partial, ZT-02 and ZT-03 passed | Phase 2 items |
-| 2 Context | Pending | | | |
+| 2 Context and ownership, with 2.1 hardening | Done, waiting for review | Local commit on the feature branch | 190 tests passed, 0 failed, 0 skipped; ZT-04 to 12 and 21 passed, ZT-26 partial | Phase 3 gaps below |
 | 3 Data access | Pending | | | |
 | 4 Desk | Pending | | | |
 | 5 Overview and release | Pending | | | |
@@ -39,27 +39,70 @@ Frappe 16.67.1, ERPNext 16.64.0, wkhtmltopdf 0.12.6, Python from the bench env. 
 
 No cache was added.
 
-## Coverage of access surfaces
+## Phase 2 design
 
-Today's enforcement is the browser header, `permission_query_conditions` and a document guard. "Gap" means not enforced or not verified. Source reading only unless a test is named.
+- `utils/company_context.py`: the selection and its revision, in redis under the site and a hash of the session id. Every request checks again that the company exists, is a ready unit (or may be set up) and is allowed by the user's Company permissions. Rules limited to one DocType ("applicable for") limit that DocType only, as in Frappe.
+- `utils/ownership.py`: which field or link says who owns a record or a row.
+- `utils/active_company.py`: list conditions, `has_permission`, document events and `check_request` (an `auth_hooks` entry, so it also runs for token callers).
+- `api/queued.py`: replaces Frappe's entry points for Data Import, bulk submit/cancel/update, bulk delete and bulk workflow, so company and user travel inside the job.
+- Lifecycle: a new login has no selection. Logout deletes it. It expires with the session. Clearing the site cache keeps it (ERPNext does that on ordinary saves). Losing or restarting redis drops it: users choose again and see nothing until they do.
+- Token and script callers send `X-Zohra-Company` on every request.
 
-| Surface | Ownership source | Server enforcement now | Phase, test |
-|---|---|---|---|
-| Lists, link search, list count | company field, `unit`, `home_unit` | query condition when header present (test_company_mode) | 2, ZT-04 to 08 |
-| Open, save, submit, cancel, delete | same | guard when header present; skipped for ignore_permissions | 2, ZT-09 |
-| Child table links (warehouse, account) | linked record | ERPNext's own checks only | 2, ZT-10 |
-| Generated entries | source document | follow the source (ignore_permissions) | 2, ZT-11 |
-| Jobs, scripts, API without header | none | gap: everything visible | 2, ZT-12 |
-| copy_yesterday, existing_for_day, pending_work | company argument | gap for the first two | 3, ZT-13 |
-| Report Pack preview and PDF, attachments | pack.company | gap: read permission only | 3, ZT-14 |
-| Receipts and Payments report | filter | path-suffix check; omitted filter passes | 3, ZT-15 |
-| General Ledger, financial statements | filter, build_match_conditions in some | gap: not verified | 3, ZT-15 |
-| Trial Balance, AP, Purchase Register, Stock Balance, Stock Ledger | filter, own SQL | gap: not verified | 3, ZT-15 |
-| Prepared reports, exports, print, email | source document | gap: not verified | 3, ZT-16 |
-| Tree views, global search, recent, dashboards, number cards, notifications, timeline | mixed | gap: not verified | 3, ZT-17 |
-| Shared Item, Supplier (child defaults) | child company rows | gap; ERPNext company_restriction hooks exist | 3, ZT-18 |
-| Defaults on new forms | user default | header value set in browser only | 4, ZT-19 |
-| Group overview | unit totals | not built | 5, ZT-24, 25 |
+### Revision and concurrency guarantees
+
+- A browser write of an owned record, or of company rows in a shared record, must send the revision current in that session. Missing, wrong or old is refused with 409. Reads need none.
+- A switch is atomic (redis watch): of several with one revision, one wins.
+- A request reads the selection once. A switch that lands after that does not abort it: it finishes in the company it was validated against, never the new one.
+- Not covered: writes made with `db.set_value` run no hook. `db_set` is covered through `before_change`.
+
+### Setup mode
+
+A System Manager may select a unit that is not ready yet: a non-group company below the parent company (any non-group company before one is chosen). Only setup records (accounts, warehouses, cost centres, bank accounts, profile, tax templates) are visible and writable. Reports, pending work and our operational methods refuse. Groups and outside companies cannot be selected; their Company form stays under native permissions.
+
+Saving a Company as System Manager lets that request write that company's records, because ERPNext creates accounts, warehouses and a payment row while saving.
+
+## Ownership policy
+
+| Kind | Examples | Rule |
+|---|---|---|
+| `company` field | Account, Warehouse, invoices, entries, our unit records | only the selected company; blank means nobody's |
+| Other field | `Trust Student.home_unit`, `Student Enrollment.unit` | same |
+| Blank means shared | Communication, Email Account, Email Digest, Authorization Rule, Department, a party's own Bank Account | listed by name, nothing else; also for linked records |
+| Child rows | invoice items, journal rows | follow the parent |
+| Links | warehouse, account, cost centre on a document | must belong to the document's company |
+| Link to a student | attendance, results, old enrollments | her unit, or a unit where she has an enrollment. A new enrollment: her unit only |
+| Rows of shared records | Item Default, reorder levels, Party Account, Mode of Payment Account | owned by the company named or by the records pointed at. Only the selected company's rows may be added, changed or removed; a record holding others' rows cannot be deleted |
+| Links inside those rows | warehouse, account, cost centre | must belong to the row's company |
+| Shared records | Item, Supplier, Mode of Payment | visible to all |
+| Administrative | Company, Trust Settings, Trust School | native permissions |
+
+## Performance of company mode (median of 5, rolled-back data, parent company set)
+
+| Action | Queries without and with | Time without and with |
+|---|---|---|
+| List Purchase Invoice | 1, 15 | 0.4, 4.8 ms |
+| Load Purchase Invoice | 19, 32 | 7.0, 10.3 ms |
+| Save Purchase Invoice, 10 rows | 112, 125 | 56.4, 59.4 ms |
+| Search Warehouse | 1, 15 | 0.7, 5.0 ms |
+| Search Account | 1, 15 | 1.0, 6.0 ms |
+| Save a shared Item with company rows | 50 with | 15.2 ms |
+| Switch company | 14 | 4.3 ms |
+
+The extra cost is about 14 queries once per request (the ready-unit check). Nothing is queried per row. Not cached across requests, so a unit that stops being ready is refused at once.
+
+## Not separated yet (do not claim full ERPNext separation)
+
+- ERPNext reports: only the `company` filter is forced. Reports that ignore it are not verified.
+- Whitelisted methods that read by name with their own queries, including account and warehouse tree children, balances and item or party details.
+- Administrator skips `has_permission`: files, attachments, exports and print paths are not verified for that user.
+- Attachments, global search, dashboards, number cards, recent records, notifications, emails.
+- `db.set_value` and `db_set` run no hooks.
+- Other queued jobs run without a context: submission queue (only if a form is set to queue), prepared reports (filters are checked when asked), ERPNext's own scheduled and repost jobs. Each works on a named document; company immutability and link checks still hold.
+- `bench` commands and the console run without a context, by design.
+- A queued job that may no longer run fails in the worker (Error Log). The Data Import stays Pending; no screen says why.
+- A shared record's rows that name no company and point at nothing owned are treated as shared.
+- Server-side `frappe.defaults` still gives the site's default company.
+- `copy_yesterday`, `existing_for_day`, Report Pack and Receipts and Payments now refuse another company; ZT-13 to 15 are not formally tested.
 
 DocTypes with a Company link on the installed site: 129 with a `company` field (accounting, stock, buying, selling, HR, assets, projects and the app's own), plus `Student Enrollment.unit`, `Trust Student.home_unit`, and `represents_company` on Customer and Supplier; 16 child tables (among them Item Default, Mode of Payment Account, Party Account); 6 single tools (Payment Reconciliation, Bank Reconciliation Tool and others). `Trust School.company` is not ownership. `Trust Unit Profile.company` is.
 
@@ -69,7 +112,7 @@ The secret authenticates Frappe's Flow daemon and its callbacks. The daemon read
 
     echo 'from frappe.installer import update_site_config; update_site_config("flow_server_secret", frappe.generate_hash(length=48))' | bench --site zohra-v16-test.localhost console
 
-A Flow session running at that moment can fail its callback; start it again. Check `zohra-v16.localhost` and other sites only if their secrets were shown (they were not).
+A Flow session running at that moment can fail its callback; start it again. Reviewed again in 2.1: the daemon is given the file and key name (`tenant_template` in `flow/daemon/lifecycle.py`), `callback.py` reads `frappe.conf`, and no restart is needed. That the daemon re-reads the file on each request was not observed running. The test site's config file lives in the original bench's sites folder, so rotation waits for the owner's go-ahead. Check `zohra-v16.localhost` and other sites only if their secrets were shown (they were not).
 
 ## Before migrating an existing site
 
@@ -80,4 +123,5 @@ Full plan: `MIGRATION_PLAN.md` at the repository root. Summary:
 ## Other
 
 - Change request 3 gaps: `BACKLOG_CR3.md`.
-- `e2e_filed_half_year.py` was not run; the filed-figure tests in the suite passed.
+- `e2e_filed_half_year.py` runs inside the suite (test_slice6).
+- `company_login.bundle.js` is removed: the browser stores no selection.

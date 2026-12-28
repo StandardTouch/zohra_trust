@@ -2,15 +2,15 @@ ID,Surface,"Action (G = group, A/B = units)",Expected,Status,Evidence
 ZT-01,Setup,Create group G with operating units A and B plus unrelated X,Picker includes A and B only plus G overview,Partial,test_onboarding.test_zt01 passed; picker checked in headless Chrome. Group overview entry is Phase 5
 ZT-02,Setup,Add third ready unit C then repeat setup and migration,C appears automatically once. No duplicate masters or changed colours,Passed,test_onboarding.test_zt02 passed (third unit; repeat setup and colour patch; counts and colours unchanged); bench migrate ran on the test site
 ZT-03,Setup,Existing unit under wrong root or incomplete defaults,Preview identifies conflicts. No reparenting or silent fallback,Passed,test_onboarding zt03 and incomplete_defaults tests passed: wrong root reported; nothing moved; no fallback account
-ZT-04,HTTP,New login then list before choosing,Picker works. No operational records returned,Pending,
-ZT-05,HTTP,Choose A then omit header or send B or invalid header,Missing hint stays scoped to A. Mismatch rejected,Pending,
-ZT-06,HTTP,Try group or unrelated company as operating context,Rejected without altering selection,Pending,
-ZT-07,HTTP,Two switches with same revision then logout and login,Only one wins. New login starts unselected,Pending,
-ZT-08,Server,List and search all direct and special owners with distinct A and B sentinel data,Only A including unit and home_unit. Blank operational owners excluded,Pending,
-ZT-09,Server,Open B by name or change persisted B owner to A,No read or edit. Original record unchanged,Pending,
-ZT-10,Server,Save A invoice with B child warehouse or account via import and API,Rejected without partial writes,Pending,
-ZT-11,Server,Submit then cancel voucher and consumption in A,Generated and reversing entries belong only to A,Pending,
-ZT-12,Server,Queue A job then switch to B. Run unscoped integration separately,Job retains authorised A context. Unscoped operation denied,Pending,
+ZT-04,HTTP,New login then list before choosing,Picker works. No operational records returned,Passed,test_company_session (real HTTP) test_zt04; login picker seen in headless Chrome
+ZT-05,HTTP,Choose A then omit header or send B or invalid header,Missing hint stays scoped to A. Mismatch rejected,Passed,"test_company_session: header tests; writes without, with a wrong or with an old revision refused (A to B to A included)"
+ZT-06,HTTP,Try group or unrelated company as operating context,Rejected without altering selection,Passed,test_company_session (real HTTP) test_zt06
+ZT-07,HTTP,Two switches with same revision then logout and login,Only one wins. New login starts unselected,Passed,test_company_session test_zt07; three gunicorn workers: six switches on one revision gave one 200 and five 409
+ZT-08,Server,List and search all direct and special owners with distinct A and B sentinel data,Only A including unit and home_unit. Blank operational owners excluded,Passed,"test_company_mode test_zt08: A, B and blank rows in all 130 owned DocTypes; list and open hook. Rows are raw inserts, not business-valid records; flows for the main DocTypes are covered by the other tests"
+ZT-09,Server,Open B by name or change persisted B owner to A,No read or edit. Original record unchanged,Passed,test_company_session (real HTTP) test_zt09 for an ordinary user and a System Manager; test_company_mode owner-change tests
+ZT-10,Server,Save A invoice with B child warehouse or account via import and API,Rejected without partial writes,Passed,"test_company_worker: real Data Import CSV run by a real worker: one valid Journal Entry, mixed and wrong-company rows fail, no entry or ledger in B; test_company_session test_zt10 by API"
+ZT-11,Server,Submit then cancel voucher and consumption in A,Generated and reversing entries belong only to A,Passed,test_company_mode test_zt11: voucher and consumption submit and cancel
+ZT-12,Server,Queue A job then switch to B. Run unscoped integration separately,Job retains authorised A context. Unscoped operation denied,Passed,test_company_worker: rq worker --burst; import and bulk submit started in A keep A after switching to B; unit not ready or user disabled makes the job fail; token caller test_zt12
 ZT-13,API,"Request B via copy yesterday, existing for day and pending work under A","No B names, quantities or counts",Pending,
 ZT-14,API,"Request B Report Pack preview, PDF and private attachment under A",Denied for all three,Pending,
 ZT-15,Report,"Run each named report with omitted, B, mixed and group filters",Only validated A results or explicit rejection,Pending,
@@ -19,10 +19,10 @@ ZT-17,Browser,"Search, tree, recent records, dashboard and drill-down under A",N
 ZT-18,Browser,Open shared item and supplier then update permitted shared fields,Only A defaults and balances shown. B rows unchanged,Pending,
 ZT-19,Browser,"Open new bill, consumption and cash voucher in A with user default B",All dependent defaults belong to A before entry,Pending,
 ZT-20,Browser,"Switch A to B from list, report and form",Safe dates retained. A links removed. Form returns home,Pending,
-ZT-21,Browser,Leave dirty A form in second tab then switch to B,Edits recoverable. Stale submission rejected,Pending,
+ZT-21,Browser,Leave dirty A form in second tab then switch to B,Edits recoverable. Stale submission rejected,Passed,"Headless Chrome, two tabs: stale save refused and entry kept; away-and-back asks before continuing"
 ZT-22,Browser,Delay A response until B loads and use browser Back,No stale A data rendered or cached for B,Pending,
 ZT-23,Browser,Compare accountant and warden using keyboard and narrow screen,Accessible picker and visible name. Role restrictions preserved across units,Pending,
 ZT-24,Overview,Reconcile permitted metrics against A and B source reports,Same dates and rounding. No restricted totals. Transfers labelled,Pending,
 ZT-25,Overview,Attempt transaction in overview then drill into A,Write blocked until validated unit selection,Pending,
-ZT-26,Regression,Run filed half-year fixture from April through September 2026,Closing cash 33677 and bank 439225.84. Filed whole-rupee total 1869907 per side,Pending,
+ZT-26,Regression,Run filed half-year fixture from April through September 2026,Closing cash 33677 and bank 439225.84. Filed whole-rupee total 1869907 per side,Partial,"e2e_filed_half_year: 213 comparisons, 209 match. Food 579,598 against filed 563,825, so closing cash 17,904 against filed 33,677. Gap is in the filed pages; bank matches"
 ZT-27,Regression,Compare pre and post migration stock and GL then rehearse restore,No unexplained differences. Restore evidence recorded,Pending,

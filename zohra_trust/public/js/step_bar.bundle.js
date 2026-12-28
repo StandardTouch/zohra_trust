@@ -219,18 +219,16 @@
 	});
 
 	$(document).on("app_ready", () => {
-		frappe.db.get_list("Trust Exam", { filters: { is_final: 1 }, fields: ["name"], limit: 0 }).then((exams) => {
-			exams.forEach((exam) => final_exams.add(exam.name));
-			redraw();
-		});
-		frappe.db.get_list("Account", { filters: { account_type: ["in", ["Payable", "Receivable"]] }, fields: ["name"], limit: 0 }).then((accounts) => {
-			accounts.forEach((account) => party_accounts.add(account.name));
-			redraw();
-		});
-		frappe.db.get_list("Item", { filters: { is_stock_item: 1 }, fields: ["name"], limit: 0 }).then((items) => {
-			items.forEach((item) => stock_items.add(item.name));
-			redraw();
-		});
+		// a user who may not read one of these gets no permission popup, only fewer hints
+		const load = (doctype, args, into) =>
+			frappe.model.can_read(doctype) &&
+			frappe.db.get_list(doctype, { ...args, fields: ["name"], limit: 0 }).then((rows) => {
+				rows.forEach((row) => into.add(row.name));
+				redraw();
+			});
+		load("Trust Exam", { filters: { is_final: 1 } }, final_exams);
+		load("Account", { filters: { account_type: ["in", ["Payable", "Receivable"]] } }, party_accounts);
+		load("Item", { filters: { is_stock_item: 1 } }, stock_items);
 		["Material Consumption", "Material Consumption Item", "Purchase Invoice", "Purchase Invoice Item", "Cash Bank Voucher", "Boarding Attendance", "Register School Days", "Attendance Row", "Food Expenditure Statement", "Food Expenditure Statement Line", "Result Sheet of Inmates", "Result Row", "Report Pack", "Report Pack Page"].forEach((doctype) => frappe.model.on(doctype, "*", redraw));
 		$("<style></style>")
 			.text(

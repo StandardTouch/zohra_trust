@@ -8,6 +8,7 @@ from frappe.tests.utils import FrappeTestCase
 from zohra_trust.api.company import check_units, preview_unit, setup_unit, units
 from zohra_trust.patches.unit_colours import execute as unit_colours
 from zohra_trust.setup.create_unit import create_company, create_unit
+from zohra_trust.tests.helpers import login_session
 from zohra_trust.utils.active_company import get_active_company, unit_setup
 from zohra_trust.utils.sanction import get_unit_sanction
 from zohra_trust.utils.units import check_colour, eligible_units, readiness
@@ -68,12 +69,9 @@ class TestOnboarding(FrappeTestCase):
 
 	def test_setup_works_while_the_admin_is_in_another_unit(self):
 		"""Found in the browser: the company guard refused the new unit's warehouse."""
-		frappe.local.request = frappe._dict(headers={"X-Zohra-Company": A}, method="POST", path="/")
-		try:
+		with login_session(A):
 			setup_unit(values("Tree Unit D", "TRD"))
 			self.assertEqual(get_active_company(), A)  # company mode is back on afterwards
-		finally:
-			frappe.local.request = None
 		self.assertIn("Tree Unit D", eligible_units())
 		frappe.delete_doc("Trust Unit Profile", "Tree Unit D")  # the other tests count the units
 
@@ -287,8 +285,7 @@ class TestOnboarding(FrappeTestCase):
 		self.assertIsNone(frappe.flags.zohra_setup_company)
 
 	def test_the_setup_exception_covers_one_company_only(self):
-		frappe.local.request = frappe._dict(headers={"X-Zohra-Company": A}, method="POST", path="/")
-		try:
+		with login_session(A):
 			other = frappe.get_doc("Warehouse", "Hostel Store - TRB")
 			with unit_setup(X):
 				self.assertRaisesRegex(frappe.ValidationError, "You are working in", other.save)
@@ -301,9 +298,7 @@ class TestOnboarding(FrappeTestCase):
 			frappe.set_user("Guest")
 			with self.assertRaises(frappe.PermissionError), unit_setup(X):
 				pass
-		finally:
 			frappe.set_user("Administrator")
-			frappe.local.request = None
 
 	def test_picker_queries_do_not_grow_with_units(self):
 		def queries():
