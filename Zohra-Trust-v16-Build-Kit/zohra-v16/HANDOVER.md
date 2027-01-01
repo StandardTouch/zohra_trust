@@ -33,9 +33,10 @@
 | `26f3303` | Phase 1: hierarchy and onboarding |
 | `0e151b9` | Phase 2 and 2.1: session company context and ownership |
 | `a539cfe` | Phase 3A and 3A.1: screens, stock, pricing (accepted baseline) |
-| `676a0a8` | Phase 3A.2: hardening (waits for review) |
+| `676a0a8` | Phase 3A.2: hardening |
+| `a944f6b` | Phase 3B: reports within the selected company (reviewed) |
 
-Phase 3B is committed locally (the commit after `676a0a8`) and waits for review. Untracked `screenshots/` stay out of commits.
+Phase 3B is complete and committed. Nothing is pushed or deployed. `screenshots/` is untracked; keep it out of commits. Check `git status` for uncommitted handover edits.
 
 ## Architecture (in `zohra_trust/`)
 
@@ -99,27 +100,30 @@ printf "import sys; sys.path.insert(0,'browser')\nimport filed; filed.run()\n" |
 
 ## Current results
 
-- Full suite: 259 tests passed.
+- Full suite: 262 tests passed (3B.1).
+- Manual testing site: `zohra-uat.localhost`, port 8008, `UAT_GUIDE.md`. Seed: `zohra_trust/tests/uat_data.py` (that site only).
 - Filed half-year: 209 of 213 match; the other 4 are the open ₹15,773.
 - Browser: reports 76 checks, 0 failures (`check.sh reports` also starts a worker); onboarding 10 of 10 (not rerun).
 - Report check overhead: about 6 ms and 6 queries.
 
 ## Phases
 
-Done: 0, 1, 2, 2.1, 3A, 3A.1, 3A.2 (review), 3B (review, uncommitted). Pending: 3C, 4 Desk, 5 Overview and release. Change Request 3 is in `BACKLOG_CR3.md`.
+Done: 0, 1, 2, 2.1, 3A, 3A.1, 3A.2, 3B (reviewed). Next: 3B.1. Pending: 3C, 4 Desk, 5 Overview and release. Change Request 3 is in `BACKLOG_CR3.md`.
 
 ## Limitations
 
-- 41 reports allowed; all return rows in tests. Figures reconciled for 12 and spot-checked for the former empty ones.
+- 45 reports allowed; all return rows in tests. Figures reconciled for 12 and spot-checked for the former empty ones.
 - Background export is refused while a company is selected.
 - A test run that dies in `setUpClass` can leave an `Item Price` and `last_purchase_rate` on Rice, which fails `test_own_unit_answers`. Remove them.
 - Dashboard charts, number cards, global search, data export and notifications are not checked.
+- Report Builder reports were not tested one by one.
+- Blocked: Item Wise Consumption and others (`REPORT_COVERAGE.md`).
 - `Recreate Stock Ledgers` can change rates on entries without stock history. Run `api.prices.valuation_preflight` first.
 
 ## Open business questions
 
 - ₹15,773: filed Food ₹5,63,825 and cash ₹33,677 against system ₹5,79,598 and ₹17,904. Needs the hostel's answer. Do not force it.
-- An opening journal dated inside the period shows in Receipts and Payments as a receipt ("Temporary Opening"), not as opening balance. Confirm that is wanted.
+- Receipts and Payments treats opening entries (flagged, or against a Temporary account) as opening balance.
 - Which reports besides the allowed ones does the trust use?
 - A new Item Price is valid from today. Old postings without history need a backdated price or a typed rate.
 - `Stock Settings.default_warehouse` is one for the whole site.
@@ -127,9 +131,9 @@ Done: 0, 1, 2, 2.1, 3A, 3A.1, 3A.2 (review), 3B (review, uncommitted). Pending: 
 
 ## Next checkpoint
 
-1. Wait for the independent review of `676a0a8` and Phase 3B.
-2. Fix review findings and rerun the suite.
-3. Phase 3C (proposed): charts, number cards, global search, data export.
+Phase 3B.1 is done and waits for the owner's manual testing (`UAT_GUIDE.md`). Then Phase 3C (charts, number cards, global search, data export). Open role questions are in the guide's limitations.
+
+Clean-install notes: a new site needs the setup wizard, Fiscal Year 2025-2026 and a Trust Name before units are set up. The setup wizard's company must then be marked as a group and chosen as Parent Company.
 
 ## Documents
 

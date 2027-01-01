@@ -1,6 +1,6 @@
 # Implementation record
 
-Updated 1 January 2027. Start a new session with `HANDOVER.md`. Phase 1 and Phase 2 with its hardening (2.1) are committed locally (baseline 0e151b9). Phase 3A and 3A.1 are committed locally and wait for independent review. Nothing is pushed or deployed.
+Updated 1 January 2027. Start a new session with `HANDOVER.md`. Phase 1 and Phase 2 with its hardening (2.1) are committed locally (baseline 0e151b9). Phases 3A to 3B are committed locally; 3B (`a944f6b`) is reviewed. 3B.1 is done (`UAT_GUIDE.md`). Nothing is pushed or deployed.
 
 | Slice | State | Revision and files | Tests and evidence | Open issues |
 |---|---|---|---|---|
@@ -10,7 +10,8 @@ Updated 1 January 2027. Start a new session with `HANDOVER.md`. Phase 1 and Phas
 | 3A Standard ERPNext screens | Approved direction | Local commit on the feature branch | 204 tests passed; see PHASE_3_COVERAGE.md | Its open list |
 | 3A.1 Pricing, valuation, mapping | Done, waiting for review | Same commit | 221 tests passed, 0 failed, 0 skipped | Open questions in PHASE_3_COVERAGE.md |
 | 3A.2 Architecture hardening | Done, waiting for review | Local commit on the feature branch | 248 tests passed, 0 failed, 0 skipped; filed half-year 209 of 213, INR 15,773 open | `RUNTIME_REPLACEMENTS.md`, `ENVIRONMENT.md` |
-| 3B Reports | Done, waiting for review | Local commit on the feature branch | 259 tests passed, 0 failed; filed half-year 209 of 213; browser 76 checks; see `REPORT_COVERAGE.md` | INR 15,773 open; business report list to confirm |
+| 3B Reports | Done, reviewed | `a944f6b` | 259 tests passed, 0 failed; filed half-year 209 of 213; browser 76 checks; see `REPORT_COVERAGE.md` | INR 15,773 open; business report list to confirm; limitations in `HANDOVER.md` |
+| 3B.1 Report corrections and manual UAT environment | Done, waiting for manual testing | Local commits on the feature branch | 262 tests passed, 0 failed; UAT site checked in headless Chrome; see `UAT_GUIDE.md` | Role gaps listed in the guide; INR 15,773 open |
 | 4 Desk | Pending | | | |
 | 5 Overview and release | Pending | | | |
 
