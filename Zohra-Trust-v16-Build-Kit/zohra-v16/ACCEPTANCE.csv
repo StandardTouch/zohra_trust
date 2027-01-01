@@ -39,3 +39,12 @@ P3A2-02,Valuation,"Dated, expired, future, supplier, batch and disagreeing price
 P3A2-03,Valuation,"Repost after every price changed","Posted quantities, rates and values unchanged",Passed,test_valuation_history
 P3A2-04,Runtime,"Site without the app in the same Python process","ERPNext behaviour",Passed,"Two real sites, one process"
 P3A2-05,Environment,"Build in the development bench","Business bench assets and sources unchanged",Passed,"SHA-256 of 200 files"
+P3B-01,Reports,"Every allowed report in A, B, C, A with no company sent","Only the selected company's rows",Passed,"test_company_reports; all 41 return rows"
+P3B-02,Reports,"Another, group or several companies; another company's account or warehouse","Refused",Passed,test_company_reports
+P3B-03,Reports,"General Ledger, Trial Balance, Payables, Stock Balance, Purchase Register","Figures equal the company's own records",Passed,test_company_reports
+P3B-04,Reports,"Prepared report, its file and emailed report after a switch","Refused outside their company",Passed,test_company_reports
+P3B-05,Browser,"Six reports, switching A, B, A; saved company in the link; drill-down","Filter fixed; no other unit on screen",Passed,"Headless Chrome; screenshots/phase3b"
+P3B-06,Reports,"Saved custom report with another company, account, cost center or warehouse","Refused",Passed,test_company_reports
+P3B-07,Reports,"Balance Sheet, P&L, Cash Flow, Stock Ledger, Supplier Ledger, Receipts and Payments, Item-wise Purchase Register","Opening, closing and totals equal the company's own records",Passed,test_company_reports
+P3B-08,Reports,"Excel and Auto Email files of several units; background export","Own company and totals only; background export refused",Passed,test_company_reports
+P3B-09,Browser,"Real PDF, prepared report from a real worker, saved view, then switch","Own figures only; refused after switch",Passed,"browser/reports.mjs, 76 checks, 0 failures"

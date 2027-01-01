@@ -11,7 +11,7 @@ from frappe import _
 from frappe.utils import cast
 
 from zohra_trust.utils import company_context as ctx_service
-from zohra_trust.utils import pricing, surfaces
+from zohra_trust.utils import pricing, reports, surfaces
 from zohra_trust.utils.company_context import HEADER, REVISION_HEADER
 from zohra_trust.utils.ownership import (
 	HISTORIC_LINKS,
@@ -24,11 +24,6 @@ from zohra_trust.utils.ownership import (
 	owned_parents,
 )
 
-REPORT_METHODS = (
-	"frappe.desk.query_report.run",
-	"frappe.desk.query_report.export_query",
-	"frappe.core.doctype.prepared_report.prepared_report.make_prepared_report",
-)
 IMPORT_START = "frappe.core.doctype.data_import.data_import.form_start_import"
 # writes that can be queued before any document hook runs: method, and where the DocType is
 SAVE_METHODS = ("frappe.desk.form.save.savedocs", "frappe.desk.form.save.cancel")
@@ -193,6 +188,8 @@ def query_conditions(user=None, doctype=None):
 	"""Lists, link searches and counts. ERPNext's get_all skips this, so our own code must check for itself."""
 	if doctype in PRICES:
 		return price_condition(doctype, user)
+	if doctype == "Prepared Report":
+		return reports.prepared_condition()
 	field = company_field(doctype)
 	parents = [] if field or not doctype or not frappe.get_meta(doctype).istable else owned_parents(doctype)
 	if not field and not parents:
@@ -231,6 +228,8 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 	"""
 	if doc.doctype in PRICES and not doc.is_new():
 		return price_visible(doc.doctype, doc.name, doc.get("price_list"))
+	if doc.doctype == "Prepared Report" and not doc.is_new():
+		return reports.prepared_visible(doc.name)
 	field = company_field(doc.doctype)
 	if not field or (user and user != frappe.session.user):
 		return True
@@ -251,6 +250,8 @@ def guard(doc, method=None, *args, **kwargs):
 	"""Opening and every write, ignore_permissions included."""
 	if doc.doctype in PRICES:
 		return guard_prices(doc, method)
+	if doc.doctype == "Prepared Report" and method == "onload" and not reports.prepared_visible(doc.name):
+		refuse("report", None, ctx_service.current())
 	field = company_field(doc.doctype)
 	if not field:
 		if doc.doctype == "Company":
@@ -451,23 +452,11 @@ def check_request():
 			if not allowed(doctype, row.get(field), context, row):
 				refuse(doctype, row.get(field), context)
 
-	if method in REPORT_METHODS:
-		check_report_filters()
-
-
-def check_report_filters():
-	"""Reports read the database directly, so their company filter is fixed before they run."""
-	context = ctx_service.current()
-	if context.mode != "work":
-		refuse(None, context.company, context)
-	filters = frappe.parse_json(frappe.form_dict.get("filters") or {}) or {}
-	chosen = filters.get("company")
-	for other in chosen if isinstance(chosen, list) else [chosen]:
-		if other and other != context.company:
-			refuse("report", other, context)
-	if not chosen:
-		filters["company"] = context.company
-		frappe.form_dict["filters"] = frappe.as_json(filters)
+	if context := ctx_service.current():
+		if doctype == "Prepared Report":
+			for name in names:
+				reports.check_prepared(name, context, refuse)
+		reports.check_request(method, context, refuse)
 
 
 def vary_on_company(response, request=None):

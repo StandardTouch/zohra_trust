@@ -126,16 +126,22 @@ def check_method(method, context, refuse):
 	asked({k: v for k, v in frappe.form_dict.items() if k != "cmd"}, companies, names)
 	for company in companies - mine(context):
 		refuse("record", company, context)
-	if names:
-		for doctype in NAMED_RECORDS:
-			filters = {"name": ["in", list(names)], "company": ["not in", [*mine(context), ""]]}
-			for row in frappe.get_all(doctype, filters=filters, fields=["company"], limit=1):
-				refuse(doctype, row.company, context)
-		for name in frappe.get_all("Price List", filters={"name": ["in", list(names)]}, pluck="name"):
-			if not pricing.usable(name, context.company):
-				refuse("Price List", None, context)
+	refuse_names(names, context, refuse)
 	if context.mode == "work" and not frappe.form_dict.get("company") and takes_company(method):
 		frappe.form_dict["company"] = context.company
+
+
+def refuse_names(names, context, refuse):
+	"""Refuses strings that name another company's warehouse, account and the like, or its price list."""
+	if not names:
+		return
+	for doctype in NAMED_RECORDS:
+		filters = {"name": ["in", list(names)], "company": ["not in", [*mine(context), ""]]}
+		for row in frappe.get_all(doctype, filters=filters, fields=["company"], limit=1):
+			refuse(doctype, row.company, context)
+	for name in frappe.get_all("Price List", filters={"name": ["in", list(names)]}, pluck="name"):
+		if not pricing.usable(name, context.company):
+			refuse("Price List", None, context)
 
 
 def takes_company(method):

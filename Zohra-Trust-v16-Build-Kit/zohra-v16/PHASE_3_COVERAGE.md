@@ -94,18 +94,18 @@ Settings changes and the activity chart stay hidden on shared records. Version r
 
 ## Open questions for the owner
 
-- `Item.valuation_rate` and `Item.standard_rate` are one typed number for all companies. Posting still uses them when a warehouse has no history.
 - `Stock Settings.default_warehouse` is one warehouse for the site.
 - Company restriction rows on Items and parties still name the companies they apply to.
 
-## Not covered (Phase 3B and later)
+## Reports (Phase 3B)
 
-- Reports, including Item Prices, Item-wise Purchase History, Supplier ledgers and every standard ledger and stock report.
-- Export, print, PDF, data export, attachments, and report or list views that join a shared record's settings rows.
-- Global search, recent records, workspace charts, number cards, notifications, emails.
-- Background jobs and prepared reports.
+See `REPORT_COVERAGE.md`.
+
+## Not covered
+
+- Data export, attachments other than prepared report files, and list views that join a shared record's settings rows.
+- Global search, recent records, workspace charts, number cards, notifications.
 - "Get items from" and similar methods that read documents by a list of names, other than the mapping calls above.
-- Filtering a list on `Item.last_purchase_rate` still compares the site-wide figure.
-- Blanket Orders, Pricing Rules, Supplier Quotation comparison, selling prices, manufacturing and point of sale were not audited.
+- Blanket Orders, Pricing Rules, selling prices, manufacturing and point of sale were not audited.
 - `Version` list itself (System Manager).
 - Server code that falls back to the site's default company. Writes for a wrong company are still refused.

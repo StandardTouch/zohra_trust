@@ -70,6 +70,10 @@ Before deployment, on the restored copy and read only:
 
 Deployment itself reposts nothing.
 
+## Reports
+
+After deployment, users with a selected company can run only the reports in `REPORT_COVERAGE.md`. Ask the trust which other reports they use before deploying. Prepared reports made earlier without a company are no longer listed while a company is selected.
+
 ## Rollback
 
 Stop users and workers. Keep a copy of the failed database for study. Restore the pre-migration database and files, check out the recorded app commit, rebuild assets, reconcile against the "before" figures, then reopen. Entries made after cutover are not in the backup: list them from the failed copy and re-enter them by hand.

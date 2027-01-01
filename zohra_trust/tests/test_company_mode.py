@@ -7,7 +7,8 @@ from frappe.tests.utils import FrappeTestCase
 from zohra_trust.api.pending_work import pending_work
 from zohra_trust.setup.create_unit import BANK_MODES, create_company, create_unit
 from zohra_trust.tests.helpers import login_session, make_student, make_unit, seed_stock
-from zohra_trust.utils.active_company import check_report_filters, get_active_company, guard, require_company
+from zohra_trust.utils import reports
+from zohra_trust.utils.active_company import get_active_company, guard, refuse, require_company
 from zohra_trust.utils.company_context import (
 	CompanyChanged,
 	_key,
@@ -51,6 +52,12 @@ def journal(company, debit, credit):
 			],
 		}
 	)
+
+
+def run_report(filters=None):
+	"""What the request check does to a General Ledger request."""
+	frappe.local.form_dict = frappe._dict(report_name="General Ledger", filters=frappe.as_json(filters or {}))
+	reports.check_request("frappe.desk.query_report.run", current(), refuse)
 
 
 class TestCompanyMode(FrappeTestCase):
@@ -254,7 +261,7 @@ class TestCompanyMode(FrappeTestCase):
 			with login_session("Mode Test Unready"):
 				self.assertEqual(current().mode, "setup")
 				self.assertRaisesRegex(frappe.ValidationError, "Setup Only|setup records", require_company, "Mode Test Unready")
-				self.assertRaisesRegex(frappe.ValidationError, "setup records", check_report_filters)
+				self.assertRaisesRegex(frappe.ValidationError, "setup records", run_report)
 				self.assertEqual(pending_work(), [])
 		finally:
 			frappe.db.set_single_value("Trust Settings", "root_company", None)
@@ -341,10 +348,8 @@ class TestCompanyMode(FrappeTestCase):
 
 	def test_a_report_runs_for_the_session_company_only(self):
 		with login_session(A):
-			frappe.local.form_dict = frappe._dict(filters=frappe.as_json({"company": B}))
-			self.assertRaisesRegex(frappe.ValidationError, "You are working in", check_report_filters)
-			frappe.local.form_dict = frappe._dict(filters="{}")
-			check_report_filters()
+			self.assertRaisesRegex(frappe.ValidationError, "You are working in", run_report, {"company": B})
+			run_report()
 			self.assertEqual(frappe.parse_json(frappe.form_dict.filters)["company"], A)
 
 	def test_a_job_keeps_its_own_company_whatever_the_session_selects(self):

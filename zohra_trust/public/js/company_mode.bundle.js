@@ -160,6 +160,23 @@
 		frm.set_df_property(field, "read_only", 1);
 	});
 
+	// A report's company filter shows the active company and cannot be changed. The server checks it again.
+	function lock_report_company(tries = 12) {
+		const [view, name] = frappe.get_route();
+		if (!active() || view !== "query-report") return;
+		const report = frappe.query_report;
+		const filter = report && report.report_name === name && (report.filters || []).find((f) => f.df.fieldname === "company");
+		if (filter) {
+			if (filter.get_value() !== active()) filter.set_value(active());
+			if (!filter.df.read_only) {
+				filter.df.read_only = 1;
+				filter.refresh();
+			}
+		}
+		// the filters are built, and may be rebuilt from saved values, after the route changes
+		if (tries) setTimeout(() => lock_report_company(tries - 1), 500);
+	}
+
 	// The same sidebar on every screen, so the way back to daily work never disappears
 	function pin_sidebar() {
 		const sidebar = frappe.boot.module_sidebars && frappe.boot.module_sidebars[SHELL];
@@ -239,6 +256,8 @@
 			if (!active()) return pick();
 			// new forms start in the active company; the stored user default is not touched
 			frappe.boot.user.defaults.company = active();
+			frappe.router.on("change", () => lock_report_company());
+			lock_report_company();
 			pin_sidebar();
 			wear((state.units.find((unit) => unit.name === active()) || {}).colour || FALLBACK_COLOUR);
 		});
