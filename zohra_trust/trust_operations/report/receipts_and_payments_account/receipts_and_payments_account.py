@@ -2,6 +2,8 @@ import frappe
 from frappe import _
 from frappe.utils import flt, getdate
 
+from zohra_trust.utils.active_company import require_company
+
 # An empty cell is None: Frappe prints a missing key as 0.00 but null as blank.
 # Rows of the filed report come first, in its order; any other head follows alphabetically.
 RECEIPT_ORDER = ["Loan from Zohra trust", "Bank interest", "Govt. grant received"]
@@ -12,6 +14,8 @@ def execute(filters=None):
 	filters = frappe._dict(filters or {})
 	if not (filters.company and filters.from_date and filters.to_date):
 		frappe.throw(_("Company, From Date and To Date are required"))
+	require_company(filters.company)
+	frappe.has_permission("Company", doc=filters.company, throw=True)  # the queries below do not check it
 	if getdate(filters.from_date) > getdate(filters.to_date):
 		frappe.throw(_("From Date cannot be after To Date"))
 	return get_columns(), get_data(filters)
@@ -48,22 +52,38 @@ def balance(company, accounts, before=None, upto=None):
 
 
 def movements(company, accounts, from_date, to_date):
-	"""Net money in (+) or out (-) of each counter-account, per voucher, as (account, amount)."""
+	"""(moves, opening): net money in (+) or out (-) of each counter-account per voucher, as (account, amount),
+	and what opening vouchers dated inside the period put into each money account.
+
+	A voucher is an opening one when every counter-entry is flagged as opening (unless Accounts Settings says
+	to ignore that flag, as ERPNext's own reports do) or is against a Temporary (opening) account.
+	"""
 	entries = frappe.db.sql(
-		"""select voucher_type, voucher_no, account, debit, credit from `tabGL Entry`
+		"""select voucher_type, voucher_no, account, debit, credit, is_opening from `tabGL Entry`
 		where company = %s and is_cancelled = 0 and posting_date between %s and %s
 		and voucher_no in (select distinct voucher_no from `tabGL Entry`
 			where company = %s and is_cancelled = 0 and posting_date between %s and %s and account in %s)""",
 		(company, from_date, to_date, company, from_date, to_date, tuple(accounts) or ("",)),
 		as_dict=True,
 	)
-	per_voucher = {}
+	flagged = not frappe.get_single_value("Accounts Settings", "ignore_is_opening_check_for_reporting")
+	temporary = set(frappe.get_all("Account", filters={"company": company, "account_type": "Temporary"}, pluck="name"))
+	vouchers = {}
 	for e in entries:
-		if e.account in accounts:
+		vouchers.setdefault((e.voucher_type, e.voucher_no), []).append(e)
+	moves, opening = [], {}
+	for legs in vouchers.values():
+		counter = [e for e in legs if e.account not in accounts]
+		if counter and all((flagged and e.is_opening == "Yes") or e.account in temporary for e in counter):
+			for e in legs:
+				if e.account in accounts:
+					opening[e.account] = opening.get(e.account, 0) + flt(e.debit) - flt(e.credit)
 			continue
-		key = (e.voucher_type, e.voucher_no, e.account)
-		per_voucher[key] = per_voucher.get(key, 0) + flt(e.credit) - flt(e.debit)
-	return [(key[2], amount) for key, amount in per_voucher.items() if flt(amount, 2)]
+		net = {}
+		for e in counter:
+			net[e.account] = net.get(e.account, 0) + flt(e.credit) - flt(e.debit)
+		moves += [(account, amount) for account, amount in net.items() if flt(amount, 2)]
+	return moves, opening
 
 
 def head_for(account, money_in, cache):
@@ -84,7 +104,8 @@ def get_data(filters):
 	cash = [a for a, t in accounts.items() if t == "Cash"]
 	bank = [a for a, t in accounts.items() if t == "Bank"]
 	receipts, payments, cache = {}, {}, {}
-	for account, amount in movements(company, accounts, from_date, to_date):
+	moves, opened = movements(company, accounts, from_date, to_date)
+	for account, amount in moves:
 		if amount > 0:
 			head = head_for(account, True, cache)
 			receipts[head] = receipts.get(head, 0) + amount
@@ -93,6 +114,8 @@ def get_data(filters):
 			payments[head] = payments.get(head, 0) - amount
 
 	opening = {"Cash": balance(company, cash, before=from_date), "Bank": balance(company, bank, before=from_date)}
+	for account, amount in opened.items():
+		opening[accounts[account]] = flt(opening[accounts[account]] + amount, 2)
 	closing = {"Cash": balance(company, cash, upto=to_date), "Bank": balance(company, bank, upto=to_date)}
 	data = [{"particulars": _("Opening balance ({0})").format(_(k)), "receipts": opening[k], "payments": None} for k in ("Cash", "Bank")]
 	data += [{"particulars": _(h), "receipts": flt(receipts[h], 2), "payments": None} for h in ordered(receipts, RECEIPT_ORDER)]

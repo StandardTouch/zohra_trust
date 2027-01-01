@@ -14,6 +14,8 @@ frappe.ui.form.on("Report Pack", {
 	},
 	download_pdf(frm) {
 		window.open(frm.events.pdf_url(frm), "_blank");
+		frm.doc.__downloaded = 1;
+		$(frm.wrapper).trigger("zohra-steps");
 	},
 	preview(frm) {
 		if (frm.is_dirty()) {
@@ -41,6 +43,8 @@ frappe.ui.form.on("Report Pack", {
 						`<iframe style="width:100%;height:70vh;border:1px solid #ccc" src="${frm.events.pdf_url(frm)}"></iframe></div></div>`
 				);
 				dialog.show();
+				frm.doc.__previewed = 1;
+				$(frm.wrapper).trigger("zohra-steps");
 				// the message stays until the browser has the PDF
 				dialog.$wrapper.find("iframe").on("load", () => dialog.$wrapper.find(".pdf-wait").hide());
 			});

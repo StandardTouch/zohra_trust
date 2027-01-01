@@ -2,7 +2,7 @@
  "doctype": "Report",
  "name": "Receipts and Payments Account",
  "report_name": "Receipts and Payments Account",
- "ref_doctype": "GL Entry",
+ "ref_doctype": "Cash Bank Voucher",
  "report_type": "Script Report",
  "is_standard": "Yes",
  "module": "Trust Operations",

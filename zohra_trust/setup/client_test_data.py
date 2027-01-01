@@ -88,7 +88,7 @@ def load_entries(company=COMPANY, abbr=ABBR):
 def purchase(company, abbr, date, items, total, stock):
 	doc = frappe.get_doc(
 		{
-			"doctype": "Purchase Invoice", "company": company, "supplier": "Cash purchase", "posting_date": date, "bill_date": date, "set_posting_time": 1,
+			"doctype": "Purchase Invoice", "company": company, "supplier": "General Supplier", "posting_date": date, "bill_date": date, "set_posting_time": 1,
 			"update_stock": 1 if stock else 0, "set_warehouse": f"Hostel Store - {abbr}" if stock else None, "is_paid": 1, "mode_of_payment": "Cash",
 			"cash_bank_account": f"Cash - {abbr}", "paid_amount": total, "items": items,
 		}

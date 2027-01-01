@@ -87,7 +87,7 @@ SECTIONS = [
         "4. Every day: purchases",
         "When: each day something is bought. Who: Store or Data Entry.",
         [
-            "Open <b>Purchase Invoice</b>. Supplier <b>Cash purchase</b>, the date, the company.",
+            "Open <b>Purchase Invoice</b>. Supplier <b>General Supplier</b>, the date, the company.",
             "Tick <b>Update Stock</b> and choose the warehouse <b>Hostel Store</b>. Tick <b>Is Paid</b>, mode <b>Cash</b>, the cash account.",
             "Add the items. Rice, Sugar and the other food items add to stock. Vegetables, Mutton, Milk and Fuel are not stocked: they only count as spending.",
             "Save, check the total, Submit. Here: Rice 80 x Rs 52, Sugar 15 x Rs 56, Vegetables Rs 1,800 = Rs 6,800.",

@@ -1,10 +1,13 @@
 import frappe
 
+from zohra_trust.utils.active_company import require_company
+
 
 @frappe.whitelist()
 def copy_yesterday(company, posting_date):
 	"""Items and quantities of the latest Material Consumption before posting_date."""
 	frappe.has_permission("Material Consumption", "read", throw=True)
+	require_company(company)
 	previous = frappe.db.get_value(
 		"Material Consumption",
 		{"company": company, "posting_date": ["<", posting_date], "docstatus": ["<", 2]},
@@ -27,6 +30,7 @@ def existing_for_day(company, posting_date):
 
 	Returns {"name", "docstatus"}. A cancelled document does not count. Only what the user may read is returned.
 	"""
+	require_company(company)
 	name = frappe.db.get_value(
 		"Material Consumption", {"company": company, "posting_date": posting_date, "docstatus": ["<", 2]}, ["name", "docstatus"], as_dict=True
 	)

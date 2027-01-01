@@ -12,6 +12,7 @@ import json
 
 import frappe
 
+from zohra_trust.tests.helpers import login_session
 from zohra_trust.setup.create_unit import create_unit
 from zohra_trust.tests.helpers import SCHOOLS, make_masters
 from zohra_trust.trust_operations.report.receipts_and_payments_account.receipts_and_payments_account import execute as rp_report
@@ -47,7 +48,8 @@ def desk(user, action, doc, doctype=None):
 	frappe.set_user(USERS[user])
 	frappe.local.response.docs = []
 	try:
-		savedocs(json.dumps(doc, default=str), action)
+		with login_session(COMPANY):  # the desk posts these calls
+			savedocs(json.dumps(doc, default=str), action)
 	finally:
 		frappe.set_user("Administrator")
 	return json.loads(json.dumps(frappe.local.response.docs[-1], default=str))
@@ -60,7 +62,8 @@ def button(user, doc, method):
 	frappe.set_user(USERS[user])
 	frappe.local.response.docs = []
 	try:
-		run_doc_method(method, docs=json.dumps(doc, default=str))
+		with login_session(COMPANY):
+			run_doc_method(method, docs=json.dumps(doc, default=str))
 	finally:
 		frappe.set_user("Administrator")
 	return json.loads(json.dumps(frappe.local.response.docs[-1].as_dict(), default=str))
@@ -73,7 +76,6 @@ def save_submit(user, doctype, doc):
 
 def setup():
 	frappe.flags.in_test = True
-	frappe.local.request = frappe._dict(method="POST")  # the desk posts these calls
 	for role, email in USERS.items():
 		frappe.get_doc({"doctype": "User", "email": email, "first_name": role, "send_welcome_email": 0, "roles": [{"role": role}]}).insert()
 	if not frappe.db.exists("Fiscal Year", "2025-2026"):
@@ -133,12 +135,12 @@ def month_purchases(month):
 	date = f"2026-{month:02d}-02"
 	stock_items = [{"item_code": i, "qty": q, "rate": a / q, "warehouse": STORE} for i, (q, a) in purchases.items()]
 	total = sum(a for _q, a in purchases.values())
-	pi = {"company": COMPANY, "supplier": "Cash purchase", "posting_date": date, "bill_date": date, "set_posting_time": 1, "update_stock": 1,
+	pi = {"company": COMPANY, "supplier": "General Supplier", "posting_date": date, "bill_date": date, "set_posting_time": 1, "update_stock": 1,
 		"set_warehouse": STORE, "is_paid": 1, "mode_of_payment": "Cash", "cash_bank_account": f"Cash - {ABBR}", "paid_amount": total, "items": stock_items}  # fmt: skip
 	save_submit("Store", "Purchase Invoice", pi)
 	nonstock = {h: a for h, a in heads.items() if h in HEAD_ACCOUNT}
 	total2 = sum(nonstock.values())
-	pi2 = {"company": COMPANY, "supplier": "Cash purchase", "posting_date": f"2026-{month:02d}-03", "bill_date": f"2026-{month:02d}-03", "set_posting_time": 1,
+	pi2 = {"company": COMPANY, "supplier": "General Supplier", "posting_date": f"2026-{month:02d}-03", "bill_date": f"2026-{month:02d}-03", "set_posting_time": 1,
 		"update_stock": 0, "is_paid": 1, "mode_of_payment": "Cash", "cash_bank_account": f"Cash - {ABBR}", "paid_amount": total2,
 		"items": [{"item_code": h, "qty": 1, "rate": a} for h, a in nonstock.items()]}  # fmt: skip
 	save_submit("Store", "Purchase Invoice", pi2)

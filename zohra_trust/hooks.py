@@ -293,4 +293,56 @@ doc_events = {
 	},
 }
 
-after_migrate = ["zohra_trust.setup.schema.add_missing_custom_field_columns"]
+after_migrate = [
+	"zohra_trust.setup.schema.add_missing_custom_field_columns",
+	"zohra_trust.setup.permissions.keep_standard_permissions",
+]
+after_sync = "zohra_trust.setup.permissions.keep_standard_permissions"  # install does not run after_migrate
+
+# a rate a stock receipt needs comes from its own company or a shared price list (utils/pricing.py)
+doc_events["Stock Entry"] = {**_correction, "validate": "zohra_trust.utils.pricing.validate_incoming_rates"}
+doc_events["Stock Reconciliation"] = {"before_validate": "zohra_trust.utils.pricing.validate_incoming_rates"}
+# install the ERPNext wrappers before anything runs, in web workers and job workers alike (utils/pricing.py)
+before_request = ["zohra_trust.utils.pricing.install"]
+before_job = ["zohra_trust.utils.pricing.install"]
+
+# Company mode (spec 11)
+app_include_js = ["company_mode.bundle.js", "step_bar.bundle.js", "home_pending.bundle.js"]
+permission_query_conditions = {"*": "zohra_trust.utils.active_company.query_conditions"}
+has_permission = {"*": "zohra_trust.utils.active_company.has_permission"}
+auth_hooks = ["zohra_trust.utils.active_company.check_request"]  # after token login, unlike before_request
+after_request = ["zohra_trust.utils.active_company.vary_on_company", "zohra_trust.utils.surfaces.trim_history", "zohra_trust.utils.surfaces.trim_rates"]
+on_logout = "zohra_trust.utils.company_context.forget"
+# ERPNext clears the whole site cache on ordinary admin saves; that must not sign everyone out of their company
+persistent_cache_keys = ["zohra_company|*"]
+override_whitelisted_methods = {
+	"frappe.core.doctype.data_import.data_import.form_start_import": "zohra_trust.api.queued.form_start_import",
+	"frappe.desk.doctype.bulk_update.bulk_update.submit_cancel_or_update_docs": "zohra_trust.api.queued.submit_cancel_or_update_docs",
+	"frappe.desk.reportview.delete_items": "zohra_trust.api.queued.delete_items",
+	"frappe.model.workflow.bulk_workflow_approval": "zohra_trust.api.queued.bulk_workflow_approval",
+	"erpnext.stock.utils.get_latest_stock_qty": "zohra_trust.api.stock.get_latest_stock_qty",
+	"frappe.desk.notifications.get_open_count": "zohra_trust.api.counts.get_open_count",
+	"erpnext.accounts.party.get_party_details": "zohra_trust.api.buying.get_party_details",
+	"erpnext.controllers.accounts_controller.update_child_qty_rate": "zohra_trust.api.buying.update_child_qty_rate",
+}
+# shared masters go to the desk without other companies' rows (utils/surfaces.py SHARED_MASTERS)
+extend_doctype_class = {
+	doctype: ["zohra_trust.utils.surfaces.SharedMaster"]
+	for doctype in (
+		"Item", "Item Group", "Brand", "Supplier", "Supplier Group", "Customer", "Customer Group", "Mode of Payment",
+		"Asset Category", "Accounting Dimension", "Tax Withholding Category", "Workstation Operating Component",
+	)
+}
+# buying documents take rates and price lists of their own company (utils/pricing.py)
+for doctype in ("Purchase Order", "Purchase Receipt", "Purchase Invoice", "Supplier Quotation", "Material Request"):
+	extend_doctype_class[doctype] = ["zohra_trust.utils.pricing.BuyingDocument"]
+extend_doctype_class["Auto Email Report"] = ["zohra_trust.utils.reports.ScopedEmailReport"]
+doc_events["Auto Email Report"] = {e: "zohra_trust.utils.reports.check_email" for e in ("validate", "on_trash")}
+extend_bootinfo = ["zohra_trust.utils.active_company.extend_bootinfo"]
+doc_events["*"] = {
+	event: "zohra_trust.utils.active_company.guard"
+	for event in (
+		"onload", "before_validate", "validate", "before_submit", "before_cancel", "before_update_after_submit",
+		"before_change", "on_trash", "before_rename",
+	)
+}

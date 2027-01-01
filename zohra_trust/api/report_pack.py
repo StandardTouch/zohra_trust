@@ -1,11 +1,13 @@
 import frappe
 
+from zohra_trust.utils.active_company import require_company
 from zohra_trust.utils.report_pack import info, pdf_bytes
 
 
 def _pack(name):
 	doc = frappe.get_doc("Report Pack", name)
 	doc.check_permission("read")
+	require_company(doc.company)
 	return doc
 
 

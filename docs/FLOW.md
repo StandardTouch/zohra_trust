@@ -17,7 +17,7 @@ The order in which staff use the system. Roles in brackets. Updated after every 
 
 ## Every day
 
-**Purchases (Store or Data Entry).** Enter a Purchase Invoice for each cash purchase: supplier "Cash purchase", tick Update Stock and Paid, mode Cash, choose items and quantities. Vegetables, Mutton, Milk and Fuel are entered as non-stock items.
+**Purchases (Store or Data Entry).** Enter a Purchase Invoice for each cash purchase: supplier "General Supplier", tick Update Stock and Paid, mode Cash, choose items and quantities. Vegetables, Mutton, Milk and Fuel are entered as non-stock items.
 
 **Kitchen use (Store).** Open Material Consumption. Click Copy Yesterday if today is similar, correct the quantities, save and submit. Only one per day. If a mistake is found, cancel it the same day (or next day) and enter it again; after the correction window only the Principal can cancel.
 

@@ -136,6 +136,9 @@
   {
    "role": "System Manager",
    "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1,
    "permlevel": 0,
    "write": 1,
    "create": 1,
@@ -147,6 +150,9 @@
   {
    "role": "Principal",
    "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1,
    "permlevel": 0,
    "write": 1,
    "create": 1,
@@ -158,6 +164,9 @@
   {
    "role": "Data Entry",
    "read": 1,
+   "report": 1,
+   "print": 1,
+   "export": 1,
    "permlevel": 0
   },
   {

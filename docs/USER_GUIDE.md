@@ -59,7 +59,7 @@ Count the food in the store on the day before the first statement's month. Enter
 ## 2. Every day
 
 ### 2.1 Purchases: Purchase Invoice
-For each day's shopping, make a **Purchase Invoice**: supplier **Cash purchase**, the date, tick **Update Stock** and set the warehouse to **Hostel Store**, tick **Is Paid** with mode **Cash** and the cash account. Add the items. Rice, Sugar and the other food items add to stock. Vegetables, Mutton, Milk and Fuel are not stocked; they only count as spending. Submit.
+For each day's shopping, make a **Purchase Invoice**: supplier **General Supplier**, the date, tick **Update Stock** and set the warehouse to **Hostel Store**, tick **Is Paid** with mode **Cash** and the cash account. Add the items. Rice, Sugar and the other food items add to stock. Vegetables, Mutton, Milk and Fuel are not stocked; they only count as spending. Submit.
 
 Here: Rice 100 × ₹49, Sugar 20 × ₹55, Vegetables ₹1,500 = ₹7,500, paid in cash.
 

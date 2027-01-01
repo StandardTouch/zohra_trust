@@ -27,6 +27,12 @@
    "options": "\nHostel\nDestitute Home\nSchool\nITI\nTrust"
   },
   {
+   "fieldname": "colour",
+   "fieldtype": "Color",
+   "label": "Colour",
+   "description": "The colour of the screen while working in this unit. Filled automatically if left blank"
+  },
+  {
    "fieldname": "sb_t",
    "fieldtype": "Section Break",
    "label": "What this unit tracks"
@@ -55,6 +61,13 @@
    "label": "Ration Warehouse",
    "options": "Warehouse",
    "description": "The hostel store"
+  },
+  {
+   "fieldname": "unit_buying_price_list",
+   "fieldtype": "Link",
+   "label": "Buying Price List",
+   "options": "Price List",
+   "description": "The prices this unit buys at. It must be this unit's own list or a shared one"
   },
   {
    "fieldname": "address",
@@ -121,11 +134,13 @@
  "field_order": [
   "company",
   "unit_type",
+  "colour",
   "sb_t",
   "tracks_residents",
   "tracks_food_statement",
   "tracks_results",
   "ration_warehouse",
+  "unit_buying_price_list",
   "address",
   "sb_s",
   "sanctions",
@@ -134,5 +149,6 @@
   "appendix_h_text"
  ],
  "autoname": "field:company",
- "naming_rule": "By fieldname"
+ "naming_rule": "By fieldname",
+ "modified": "2027-01-01 00:00:00.000000"
 }

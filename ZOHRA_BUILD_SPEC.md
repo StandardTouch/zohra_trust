@@ -126,7 +126,7 @@ flowchart TB
 | Journal Entry | custom_cash_bank_voucher | Link (Cash Bank Voucher), read-only | Marks entries made by a voucher |
 | Stock Entry | custom_material_consumption | Link (Material Consumption), read-only | Marks entries made by Material Consumption |
 
-**Site setup (`create_unit`).** Creates the Company with Perpetual Inventory off; accounts below; Warehouse "Hostel Store"; Supplier "Cash purchase"; items; the Trust Unit Profile.
+**Site setup (`create_unit`).** Creates the Company with Perpetual Inventory off; accounts below; Warehouse "Hostel Store"; Supplier "General Supplier"; items; the Trust Unit Profile.
 
 - Receipts (Cash Bank Voucher account heads): income account "Govt. grant received" (rp head in: Govt. grant received); income account "Bank interest" (rp head in: Bank interest); a trust account "Zohra trust" (rp head in: Loan from Zohra trust; rp head out: Transfer to Zohra trust).
 - Payments: expense accounts named exactly as the report's rows: Food, Vegetables, Mutton, Milk, Fuel, Detergent, Salaries, GESCOM, Education, Miscellaneous. The Receipts and Payments row (rp head out) is Food for Food, Vegetables, Mutton and Milk; every other account's rp head out is its own name. The printed Food Expenditure Statement rows use these account names, so Salaries and GESCOM print as written in the report.
@@ -146,6 +146,7 @@ Single. Naming: values in tabSingles. Trust-wide settings and the officer bearer
 |---|---|---|---|
 | trust_name | Data | R | Printed on every report |
 | registration_no | Data |  |  |
+| root_company | Link |  | → Company. Label Parent Company; see section 11 |
 | current_academic_year | Link |  | → Trust Academic Year. Default for new enrollments |
 | correction_window_days | Int |  | Default 1: days a user may still cancel or amend their own entry |
 | officer_bearers | Table |  | → Officer Bearer |
@@ -237,6 +238,7 @@ Master. Naming: the Company. One per unit: what the unit tracks, its sanction hi
 |---|---|---|---|
 | company | Link | R U | → Company |
 | unit_type | Select | R | Hostel, Destitute Home, School, ITI, Trust |
+| colour | Color |  | The unit's screen colour; see section 11 |
 | tracks_residents | Check |  | Turns on students, enrollments and Boarding Attendance |
 | tracks_food_statement | Check |  | Turns on the Food Expenditure Statement |
 | tracks_results | Check |  | Turns on the Result Sheet of Inmates |
@@ -502,7 +504,7 @@ Show `guardians` only when `has_guardian` is ticked. Show `leaving_destination` 
 **Student Enrollment.** Name is `ENR-{academic_year}-{student}`, which makes a second enrollment for the same year impossible. `validate`: `register_sl_no` unique within unit and academic year; count of enrollments with status Planned or Enrolled for the same unit and year, including this one, must not exceed `get_unit_sanction(unit, enrollment_date or today).strength`; else raise "Sanctioned strength reached".
 
 **Boarding Attendance.** Name `BAT-{abbr}-{YYYY}-{MM}`; one per company and month.
-- `fill_rows()`: academic_year = the Trust Academic Year containing the period; take Student Enrollments of the company and year with status Enrolled, ordered by `register_sl_no`; `calendar_days` = days in the month; `hostel_days` = `calendar_days` (girls do not leave mid-year; if `enrollment_date` falls inside the month, count from that date); `school_working_days` = the working days of her school from the `school_days` table; `school_days_present` = that value; copy sanctioned strength, grant rate and rule from `get_unit_sanction(company, period_end)`; `grant_amount` = the full monthly rate for every row when the rule is Full month per student.
+- `fill_rows()`: academic_year = the Trust Academic Year containing the period; take Student Enrollments of the company and year with status Enrolled, and those since marked Completed or Left (by Promote) whose `leaving_date` is on or after the period end, ordered by `register_sl_no`; `calendar_days` = days in the month; `hostel_days` = `calendar_days` (girls do not leave mid-year; if `enrollment_date` falls inside the month, count from that date); `school_working_days` = the working days of her school from the `school_days` table; `school_days_present` = that value; copy sanctioned strength, grant rate and rule from `get_unit_sanction(company, period_end)`; `grant_amount` = the full monthly rate for every row when the rule is Full month per student.
 - `validate`: `students_on_roll` must not exceed the sanctioned strength; days must not exceed calendar days and working days; call `assert_period_open`. Totals: `total_hostel_days`, `total_school_days_present`, `total_grant`.
 
 **Material Consumption.** One per company and `posting_date` (docstatus below 2).
@@ -516,7 +518,7 @@ Show `guardians` only when `has_guardian` is ticked. Show `leaving_destination` 
 2. One line per Item with `custom_on_food_statement`, in `custom_statement_order`: `old_qty` = the real stock quantity of the item in the unit's warehouse at 23:59:59 on the day before `period_start` (the Stock Ledger, with the time given so that entries made late that day count); `old_rate` = the closing `balance_amount / balance_qty` of the previous statement for that item, or the stock valuation rate when there is no earlier statement (or it closed with no quantity); `old_amount` = `old_qty * old_rate`; `purchased_qty` and `purchased_amount` = sums over the month's submitted Purchase Invoice items for that item and company; `purchased_rate` = amount / quantity; `consumed_qty` = sum over the month's submitted Material Consumption items.
 3. `total_qty = old_qty + purchased_qty`; `total_amount = old_amount + purchased_amount`.
 4. `expenditure_amount`: if `consumed_qty == total_qty` then `total_amount`; else if `purchased_qty > 0` then `consumed_qty * purchased_rate`; else `consumed_qty * old_rate`. Balance quantity and amount are total minus consumed and total minus expenditure.
-5. One line per Account with `custom_on_food_statement`: `purchased_amount` = net debit in the month from GL Entry for that account and company (this picks up Vegetables, Mutton, Milk and Fuel from purchase invoices, and Salaries and GESCOM from vouchers); total, expenditure and purchased are equal; balance is zero.
+5. One line per Account with `custom_on_food_statement`: `purchased_amount` = net debit in the month from GL Entry for that account and company, leaving out the year-end Period Closing Voucher (this picks up Vegetables, Mutton, Milk and Fuel from purchase invoices, and Salaries and GESCOM from vouchers); total, expenditure and purchased are equal; balance is zero.
 6. Totals: `total_opening` sum of `old_amount`; `total_purchase` sum of `purchased_amount`; `total_available` the two added; `total_expenditure`; `total_closing` sum of `balance_amount`.
 - `validate` on submit: previous statement exists unless `is_opening`; warn if an item's `balance_qty` differs from the Bin quantity at period end.
 
@@ -528,7 +530,7 @@ Show `guardians` only when `has_guardian` is ticked. Show `leaving_destination` 
 
 **Receipts and Payments Account (script report).** Filters: company, from_date, to_date. Opening and closing cash and bank from the GL at those dates. For every voucher in the period that touches a cash or bank account, group the counter-accounts by `custom_rp_head_in` when money came in and by `custom_rp_head_out` when it went out. Output two columns (Receipts, Payments) with the opening and closing balances, so that total receipts equal total payments.
 
-**Roles.** Data Entry: create, write and submit own Material Consumption, Cash Bank Voucher, Boarding Attendance, Food Expenditure Statement, Result Sheet of Inmates, Purchase Invoice and Student Enrollment; read the masters. Store: Purchase Invoice, Material Consumption and Food Expenditure Statement. Principal: everything, cancel at any time, edit masters, close months. A User Permission on Company limits each user to their unit. Any number of users can hold each role. Every entry records who made it (the standard owner field), and Track Changes is on for all custom DocTypes.
+**Roles.** Data Entry: create, write and submit own Material Consumption, Cash Bank Voucher, Boarding Attendance, Food Expenditure Statement, Result Sheet of Inmates, Purchase Invoice and Student Enrollment; read the masters. Store: Purchase Invoice, Material Consumption and Food Expenditure Statement. Principal: everything, cancel at any time, edit masters, close months. Data Entry, Store and Principal can also read Buying Settings, which the bill screen asks for. These permissions are added beside ERPNext's standard ones, never instead of them. The Receipts and Payments Account is opened by Principal and Data Entry. A User Permission on Company limits each user to their unit. Any number of users can hold each role. Every entry records who made it (the standard owner field), and Track Changes is on for all custom DocTypes.
 
 ## 7. Defaults chosen where Zohra has not answered
 
@@ -668,3 +670,77 @@ The Receipts and Payments Account has these rows. Receipts: Opening balance (Cas
 ### 10.3 Names that are ours and never print
 
 Material Consumption (the client's own word for daily use), Cash Bank Voucher, Trust Student, Student Enrollment, Trust Unit Profile, Trust Class, Trust Exam, Trust School, Trust Academic Year, Trust Settings, Unit Sanction. On screens a child is a "student"; the department's word "inmates" appears only on report pages.
+## 11. Company mode (approved change, December 2026)
+
+Where this section disagrees with sections 0 to 10, this section wins. The target is Frappe and ERPNext **v16**, and more than one unit is in scope. It replaces the earlier draft of this section ("not a security control").
+
+### User contract
+
+All operational users can select every configured subsidiary under Zohra Trust. Keep existing role and document restrictions for actions, reports, fields and modules. Do not add a per-user company whitelist or silently remove existing native restrictions. Report conflicting assignments for review. Selecting a unit changes the current working context only.
+
+Zohra Trust is the group. Zohra Destitute Home and Zohra Minority Girls Hostel are the current operating units. Discover future non-group descendants dynamically using the configured root, company tree and ready Trust Unit Profiles. Never match company names, suffixes or colours in business logic. Exclude unrelated companies, incomplete units and intermediate groups. Explain setup problems to authorised administrators.
+
+Assume group reporting only for this release. Section 11.6 leaves independent head-office accounting unconfirmed. Do not create head-office books or reclassify existing entries. Loans from and transfers to the trust remain unit-side postings through the existing liability account. Do not generate a second entry in the parent.
+
+### Desk behaviour
+
+1. New login opens a mandatory accessible picker. Show full names, logo or initials, stable colour, and separate read-only Group overview. No automatic last-company choice. Show a meaningful empty state. On reload preserve the validated selection for the same session.
+2. Keep the active name visible on desktop and mobile. Use colour as a secondary cue. Hide and populate company, unit or home_unit on ordinary operational forms where safe. Use a locked visible value when needed for clarity. Preserve administration and intentional multi-company setup screens.
+3. Confirm switching. Protect unsaved work in every tab. A stale form may preserve local edits for recovery but may never save into the newly selected company. One login session shares one selection across tabs. Separate device sessions remain independent.
+4. Restore the same permitted list or report with dates preserved and all company-specific filters reset. Clear prior results before rendering. Forms return home. Old links offer an explicit switch when permitted. Never switch silently.
+5. Reuse the workspace, pending work and step bars. Show role-appropriate actions and only features enabled by the active profile. Provide quick entry for admissions, attendance, consumption, bills, vouchers and reports. Dashboard figures must use live permitted data, show date range and distinguish zero from unavailable.
+6. Group overview has a distinct read-only route and server operation. Show units side by side with date filters, students, attendance, purchases, food expense, bank balances and outstanding bills. Use the same sources as each unit report. Count unique students if identities support it, otherwise label summed enrolments. Label simple sums as unit totals, avoid double counting transfers and never claim statutory consolidation. Suppress restricted figures including derived totals. Drill-down uses the regular switch flow.
+
+### Ownership rules
+
+| Class | Scope |
+|---|---|
+| Direct company | Account, Warehouse, Cost Center, company Bank Account, Employee, accounting and stock documents, ledgers, purchasing, payment, reconciliation and accounting periods |
+| Trust operations | Material Consumption, Cash Bank Voucher, Boarding Attendance, Food Expenditure Statement, Result Sheet of Inmates, Report Pack and Trust Unit Profile by company |
+| Special | Student Enrollment by unit and Trust Student by home_unit. Preserve historical enrollment ownership and investigate legitimate transfers before enforcing link equality |
+| Derived | Stock balances by Warehouse, child rows by parent, attachments and print by referenced document, report output by source filters and current rights |
+| Shared | Item, Supplier, UOM, Item Group, Trust Class, Trust Exam, Trust Academic Year, Trust School and shared Trust Settings. Scope embedded company defaults, balances, dashboards and links separately |
+| Administrative | Company tree, onboarding, shared master maintenance and configuration require existing admin rights. Ordinary company links expose only the active unit except the authorised selector |
+
+A blank owner never makes an operational record shared. Inventory every other installed DocType reachable by staff and classify it before release. Handle party bank accounts separately from company banks. Shared master edits must preserve other companies’ hidden child rows. Make those tables read-only for ordinary users if a safe partial update is unavailable.
+
+### Preserve business rules
+
+Keep INR, April–March, perpetual inventory off, expense at purchase, quantities in stock and existing voucher, cancellation, closing, grant, attendance, results and filed PDF logic. Resolve sanctioned strength with get_unit_sanction(company, date). Preserve existing feature flags. No new inter-unit transfer workflow. Use native company defaults, item defaults and Mode of Payment accounts first. Extend Trust Unit Profile for missing unit preferences such as stable colour. Reuse Company logo and letterhead. Support independent numbering where configured without renaming posted documents.
+
+### Build status
+
+Phase 1 (company tree and onboarding) and Phase 2 (server-held session selection and ownership rules) are built. Full coverage of reports and other access surfaces, the Desk behaviour and the Group overview above are later phases. A browser header no longer chooses the company; only a token caller names it per request. A browser write must carry the revision of the selection its screen was drawn under. Queued imports and bulk actions carry company and user inside the job.
+
+### Phase 1 as built
+
+- `Trust Settings.root_company` (label Parent Company): a group company, changed only by a System Manager, never cleared once set.
+- `Trust Unit Profile.colour`: filled automatically, refused if white text on it is hard to read.
+- A unit is offered when it is a non-group company under the parent and ready: parent currency, Perpetual Inventory off, its own default cash and payable accounts and cost centre, a Cash payment account, a company Bank Account, a Trust Unit Profile, its own Ration Warehouse (if it keeps a store or food statement) and, if students live there, a sanction row. An expired or future sanction, and a missing Letter Head or logo, are warnings only.
+- Before a parent company is chosen, only companies with a Trust Unit Profile are offered. A parent that is not a group company offers nothing.
+- Setup: Trust Settings, buttons Set up a unit (preview, then create) and Check units. It is all or nothing, keeps what exists, and never moves a company.
+- "Receives a grant" is asked in the setup dialog only. When ticked, a grant rate above 0 is required.
+
+## 12. Step bar (change request, December 2026)
+
+**Status: trial on Material Consumption only.** A bar on top of a form shows the steps in order, marks the finished ones, highlights the current one and says in one sentence what to do next. It reads the form; it stores nothing and changes no business rule.
+
+Material Consumption: Date, Items (Copy Yesterday or add, check quantities), Save, Submit. A submitted entry shows every step done. A cancelled entry shows no bar.
+
+Later, after the trial is approved: the other daily and monthly forms, and a "what is pending" list on the home page.
+
+Purchase Invoice: Supplier, Items (quantity and rate; Update Stock for food), Payment (now: Is Paid and mode; later: unticked), Save, Submit. Nothing is filled automatically.
+
+Cash Bank Voucher: Type (Receipt or Payment, Cash or Bank, bank account), Account and amount, Save, Submit.
+
+Boarding Attendance: Month, School days, Girls (Fill Girls), Save, Submit.
+
+Food Expenditure Statement: Month, Fill, Save, Submit.
+
+Boarding Attendance refuses school days below 0 or above the days in the month.
+
+Result Sheet of Inmates: Exam, Students, Marks, Save, Next class (Final only), Submit, Promote (Final only).
+
+Report Pack: Period, Save, Preview, Download PDF.
+
+Home page: a pending-work list for the active company only (`api/pending_work.py`): today's consumption, last month's attendance and food statement, unsubmitted entries, unpaid bills, Final sheet not promoted. Each line shows only to a user who can do it, and opens the screen.
