@@ -15,9 +15,9 @@ ZT-13,API,"Request B via copy yesterday, existing for day and pending work under
 ZT-14,API,"Request B Report Pack preview, PDF and private attachment under A",Denied for all three,Pending,
 ZT-15,Report,"Run each named report with omitted, B, mixed and group filters",Only validated A results or explicit rejection,Pending,
 ZT-16,Report,Prepare in A then switch to B and reopen saved output,No A data in B including print and export,Pending,
-ZT-17,Browser,"Search, tree, recent records, dashboard and drill-down under A",No B sentinel values or counts,Pending,
-ZT-18,Browser,Open shared item and supplier then update permitted shared fields,Only A defaults and balances shown. B rows unchanged,Pending,
-ZT-19,Browser,"Open new bill, consumption and cash voucher in A with user default B",All dependent defaults belong to A before entry,Pending,
+ZT-17,Browser,"Search, tree, recent records, dashboard and drill-down under A",No B sentinel values or counts,Partial,"Phase 3A: trees, link searches and the stock dashboard for three units, HTTP and browser. Recent records, global search, workspace dashboards and drill-down not checked"
+ZT-18,Browser,Open shared item and supplier then update permitted shared fields,Only A defaults and balances shown. B rows unchanged,Passed,"test_company_surfaces: shared Item, Supplier and Mode of Payment carry one unit's rows in form, API and history; saving keeps the other units' rows"
+ZT-19,Browser,"Open new bill, consumption and cash voucher in A with user default B",All dependent defaults belong to A before entry,Partial,"Browser: new purchase, stock and payment forms took the selected unit's defaults; vouchers and consumption saved by HTTP. A different stored user default company was not set up"
 ZT-20,Browser,"Switch A to B from list, report and form",Safe dates retained. A links removed. Form returns home,Pending,
 ZT-21,Browser,Leave dirty A form in second tab then switch to B,Edits recoverable. Stale submission rejected,Passed,"Headless Chrome, two tabs: stale save refused and entry kept; away-and-back asks before continuing"
 ZT-22,Browser,Delay A response until B loads and use browser Back,No stale A data rendered or cached for B,Pending,
@@ -26,3 +26,11 @@ ZT-24,Overview,Reconcile permitted metrics against A and B source reports,Same d
 ZT-25,Overview,Attempt transaction in overview then drill into A,Write blocked until validated unit selection,Pending,
 ZT-26,Regression,Run filed half-year fixture from April through September 2026,Closing cash 33677 and bank 439225.84. Filed whole-rupee total 1869907 per side,Partial,"e2e_filed_half_year: 213 comparisons, 209 match. Food 579,598 against filed 563,825, so closing cash 17,904 against filed 33,677. Gap is in the filed pages; bank matches"
 ZT-27,Regression,Compare pre and post migration stock and GL then rehearse restore,No unexplained differences. Restore evidence recorded,Pending,
+P3A-01,API,"Ask ERPNext tree, balance, stock and default methods for B under A, and with no choice",Refused,Passed,test_company_surfaces: ordinary user and Administrator
+P3A-02,Stock,"Shared Rice 250/180/75 kg in three units; switch A, B, C, A","Each unit sees its own quantity, never 505",Passed,HTTP test_switching_round_three_units; browser Stock Balance page
+P3A-03,Browser,"Trees, Item, Stock Balance, new transactions, searches for three units","No other unit's name, warehouse or account on screen",Passed,"Headless Chrome, 80 screen checks: 75 matched, none leaked, 5 had no unit figure (Material Consumption)"
+P3A1-01,Pricing,"Rice bought at 52, 48 and 55 in A, B, C; switch A, B, C, A",Each sees its own last purchase rate and list price,Passed,test_company_pricing and browser
+P3A1-02,Valuation,"Stock and non-stock valuation per company; none where never bought",No other company's figure,Passed,test_company_pricing.test_valuation
+P3A1-03,API,"Read, choose or save with another company's or an unassigned price list",Refused or hidden,Passed,test_company_pricing: ordinary user and Administrator
+P3A1-04,API,"Map B's order or bill while in A; ask its linked counts","Refused before any data is returned",Passed,test_company_pricing and browser
+P3A1-05,Stock,"New Material Consumption, copy yesterday, submit, cancel, switch","Unit's store shown; only this unit's previous day",Passed,"HTTP and browser"

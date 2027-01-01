@@ -34,6 +34,7 @@ Accounts, warehouses, cost centres, Bank Account, payment mode mappings and item
 4. Trust Settings: choose the Parent Company. This cannot be cleared later.
 5. Trust Settings, Set up a unit, for Zohra Destitute Home: read the preview. It keeps the existing company and adds what is missing. Its unit type, whether students live there and any sanction or grant are **not known** and must come from the trust.
 6. Check units: both must show Ready.
+7. Price lists: review each buying Price List and set its company or mark it shared, then choose each unit's Buying Price List (`Zohra-Trust-v16-Build-Kit/zohra-v16/PRICING_OWNERSHIP.md`). Until then, new purchases get no list price.
 
 ## Backup
 

@@ -11,6 +11,7 @@ from frappe import _
 from frappe.utils import cast
 
 from zohra_trust.utils import company_context as ctx_service
+from zohra_trust.utils import pricing, surfaces
 from zohra_trust.utils.company_context import HEADER, REVISION_HEADER
 from zohra_trust.utils.ownership import (
 	HISTORIC_LINKS,
@@ -46,7 +47,9 @@ NAMED_DOCUMENT_METHODS = (
 	"frappe.utils.print_format.download_pdf",
 	"frappe.utils.weasyprint.download_pdf",
 	"frappe.www.printview.get_html_and_style",
+	"frappe.desk.notifications.get_open_count",
 )
+PRICES = ("Price List", "Item Price")
 # bulk actions: the named documents are checked before anything is queued
 BULK_METHODS = {
 	"frappe.desk.reportview.delete_items": "items",
@@ -67,6 +70,12 @@ def extend_bootinfo(bootinfo):
 		bootinfo["zohra"] = {"company": company, "revision": context.revision}
 		bootinfo["sysdefaults"] = {**bootinfo["sysdefaults"], "company": company}
 		defaults = {**bootinfo["user"]["defaults"], "company": company, "Company": company}
+		# new buying forms start from this unit's price list, never from another unit's site-wide default
+		buying = pricing.unit_price_list(company)
+		if not buying and (site := bootinfo["sysdefaults"].get("buying_price_list")) and pricing.usable(site, company):
+			buying = site
+		for values in (bootinfo["sysdefaults"], defaults):
+			values["buying_price_list"] = buying or ""
 		bootinfo["user"] = {**bootinfo["user"], "defaults": defaults}
 
 
@@ -139,8 +148,51 @@ def unit_setup(company):
 		frappe.flags.zohra_setup_company = previous
 
 
+def price_condition(doctype, user=None):
+	"""SQL that keeps other companies' buying prices out, "" where nothing is restricted."""
+	context = ctx_service.current()
+	# a System Manager sees the price lists themselves, to give each one its company. Not their prices.
+	if context is None or (doctype == "Price List" and "System Manager" in frappe.get_roles(user)):
+		return ""
+	condition = pricing.usable_condition(context.company if context.mode == "work" else None)
+	if not context.company:
+		return "1=0"
+	if doctype == "Item Price":
+		return f"`tabItem Price`.price_list in (select name from `tabPrice List` where {condition})"
+	return condition
+
+
+def price_visible(doctype, name, price_list):
+	context = ctx_service.current()
+	if context is None:
+		return True
+	if doctype == "Price List":
+		return "System Manager" in frappe.get_roles() or pricing.usable(name, context.company)
+	return pricing.usable(price_list, context.company if context.mode == "work" else None)
+
+
+def guard_prices(doc, method):
+	context = ctx_service.current()
+	if context is None or method not in ("onload", "validate", "on_trash", "before_rename"):
+		return
+	if doc.doctype == "Price List":
+		if method == "validate" and "System Manager" not in frappe.get_roles():
+			before = doc.get_doc_before_save() or frappe._dict()
+			if any((doc.get(f) or 0) != (before.get(f) or 0) for f in ("custom_company", "custom_shared")):
+				frappe.throw(_("Only a System Manager can say which company a price list belongs to"), title=_("Wrong Company"))
+		return
+	stored = None if doc.is_new() else frappe.db.get_value("Item Price", doc.name, "price_list")
+	for name in {doc.price_list, stored} - {None}:
+		if not price_visible("Item Price", doc.name, name):
+			refuse("Item Price", None, context)
+	if method != "onload" and context.company:
+		require_revision(context)
+
+
 def query_conditions(user=None, doctype=None):
 	"""Lists, link searches and counts. ERPNext's get_all skips this, so our own code must check for itself."""
+	if doctype in PRICES:
+		return price_condition(doctype, user)
 	field = company_field(doctype)
 	parents = [] if field or not doctype or not frappe.get_meta(doctype).istable else owned_parents(doctype)
 	if not field and not parents:
@@ -177,8 +229,14 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 
 	Frappe does not ask this for Administrator; `guard` and `check_request` cover that user.
 	"""
+	if doc.doctype in PRICES and not doc.is_new():
+		return price_visible(doc.doctype, doc.name, doc.get("price_list"))
 	field = company_field(doc.doctype)
 	if not field or (user and user != frappe.session.user):
+		return True
+	# ERPNext asks to create a mapped document before it has copied the source's company onto it.
+	# check_sources has vetted the source, and `guard` checks the company when it is saved.
+	if frappe.flags.zohra_mapping and doc.is_new():
 		return True
 	context = ctx_service.current()
 	if context is None:
@@ -191,6 +249,8 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 
 def guard(doc, method=None, *args, **kwargs):
 	"""Opening and every write, ignore_permissions included."""
+	if doc.doctype in PRICES:
+		return guard_prices(doc, method)
 	field = company_field(doc.doctype)
 	if not field:
 		if doc.doctype == "Company":
@@ -359,11 +419,22 @@ def check_request():
 			if not allowed(sent.get("doctype"), sent.get(field), context, sent):
 				refuse(sent.get("doctype"), sent.get(field), context)
 
+	if context := ctx_service.current():
+		surfaces.check_sources(method, context, refuse)
+		surfaces.check_method(method, context, refuse)
+		surfaces.mark_item_rates(method)
+		surfaces.limit_rows(method, context, refuse)
+		surfaces.keep_hidden_rows(method, context)
+
 	written = written_doctype(method)
 	if method == IMPORT_START or (written and company_field(written)):
 		require_revision(ctx_service.current())
 
 	doctype, names = named_documents(method)
+	if names and doctype in PRICES:
+		for name in names:
+			if not price_visible(doctype, name, doctype == "Item Price" and frappe.db.get_value(doctype, name, "price_list")):
+				refuse(doctype, None, ctx_service.current())
 	field = names and doctype and frappe.db.exists("DocType", doctype, cache=True) and company_field(doctype)
 	if field:
 		context = ctx_service.current()

@@ -5,6 +5,7 @@ frappe.ui.form.on("Material Consumption", {
 		frm.set_query("item_code", "items", () => ({ filters: { custom_on_food_statement: 1, disabled: 0 } }));
 	},
 	company(frm) {
+		frm.trigger("show_store");
 		frm.trigger("open_existing_for_day");
 	},
 	posting_date(frm) {
@@ -35,7 +36,17 @@ frappe.ui.form.on("Material Consumption", {
 				}
 			});
 	},
+	// the store is fixed by the unit, and is shown before saving so the user knows what the entry draws from
+	show_store(frm) {
+		if (!frm.is_new()) return;
+		if (!frm.doc.company) return frm.set_value("warehouse", "");
+		const company = frm.doc.company;
+		frappe.db.get_value("Trust Unit Profile", company, "ration_warehouse").then((r) => {
+			if (frm.doc.company === company) frm.set_value("warehouse", (r.message || {}).ration_warehouse || "");
+		});
+	},
 	refresh(frm) {
+		frm.trigger("show_store");
 		if (frm.is_new() && frm.doc.amended_from && frm.doc.stock_entry) frm.set_value("stock_entry", "");
 		if (frm.doc.docstatus === 0) {
 			frm.add_custom_button(__("Copy Yesterday"), () => frm.trigger("copy_yesterday"));

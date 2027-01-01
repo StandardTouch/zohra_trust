@@ -94,5 +94,30 @@
   "read_only": 1,
   "no_copy": 1,
   "print_hide": 1
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Price List",
+  "module": "Trust Operations",
+  "name": "Price List-custom_company",
+  "fieldname": "custom_company",
+  "fieldtype": "Link",
+  "options": "Company",
+  "label": "Only for Company",
+  "insert_after": "selling",
+  "depends_on": "eval:doc.buying && !doc.custom_shared",
+  "description": "Only this company buys at these prices"
+ },
+ {
+  "doctype": "Custom Field",
+  "dt": "Price List",
+  "module": "Trust Operations",
+  "name": "Price List-custom_shared",
+  "fieldname": "custom_shared",
+  "fieldtype": "Check",
+  "label": "Shared by All Companies",
+  "insert_after": "custom_company",
+  "depends_on": "buying",
+  "description": "Every company may buy at these prices. A buying list with neither this nor a company cannot be used in any company"
  }
 ]

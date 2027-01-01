@@ -63,6 +63,13 @@
    "description": "The hostel store"
   },
   {
+   "fieldname": "unit_buying_price_list",
+   "fieldtype": "Link",
+   "label": "Buying Price List",
+   "options": "Price List",
+   "description": "The prices this unit buys at. It must be this unit's own list or a shared one"
+  },
+  {
    "fieldname": "address",
    "fieldtype": "Small Text",
    "label": "Address"
@@ -133,6 +140,7 @@
   "tracks_food_statement",
   "tracks_results",
   "ration_warehouse",
+  "unit_buying_price_list",
   "address",
   "sb_s",
   "sanctions",
@@ -141,5 +149,6 @@
   "appendix_h_text"
  ],
  "autoname": "field:company",
- "naming_rule": "By fieldname"
+ "naming_rule": "By fieldname",
+ "modified": "2027-01-01 00:00:00.000000"
 }

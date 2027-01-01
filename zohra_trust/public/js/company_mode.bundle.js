@@ -228,6 +228,12 @@
 			)
 			.appendTo(document.head);
 		tab = frappe.boot.zohra || {}; // known before any screen can save
+		// ERPNext's trees offer every company of the user in their filter; only the active one can be read
+		const tree_options = window.erpnext && erpnext.utils.get_tree_options;
+		if (tree_options)
+			erpnext.utils.get_tree_options = function (option) {
+				return option === "company" && active() ? [active()] : tree_options.call(this, option);
+			};
 		fetch_state().then((state) => {
 			tab = state;
 			if (!active()) return pick();

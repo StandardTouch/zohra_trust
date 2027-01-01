@@ -1,13 +1,15 @@
 # Implementation record
 
-Updated 28 December 2026. Phase 1 and Phase 2 with its hardening (2.1) are committed locally. Nothing is pushed or deployed.
+Updated 1 January 2027. Phase 1 and Phase 2 with its hardening (2.1) are committed locally (baseline 0e151b9). Phase 3A and 3A.1 are committed locally and wait for independent review. Nothing is pushed or deployed.
 
 | Slice | State | Revision and files | Tests and evidence | Open issues |
 |---|---|---|---|---|
 | 0 Baseline | Done | feature/advanced-company-mode-v16 from 8e08b66 | 130 tests passed, 0 failed, 0 skipped before any change; sandbox a to e passed | See notes |
 | 1 Onboarding | Reviewed | Local commit on the feature branch | 154 tests passed, 0 failed, 0 skipped; ZT-01 partial, ZT-02 and ZT-03 passed | Phase 2 items |
 | 2 Context and ownership, with 2.1 hardening | Done, waiting for review | Local commit on the feature branch | 190 tests passed, 0 failed, 0 skipped; ZT-04 to 12 and 21 passed, ZT-26 partial | Phase 3 gaps below |
-| 3 Data access | Pending | | | |
+| 3A Standard ERPNext screens | Approved direction | Local commit on the feature branch | 204 tests passed; see PHASE_3_COVERAGE.md | Its open list |
+| 3A.1 Pricing, valuation, mapping | Done, waiting for review | Same commit | 221 tests passed, 0 failed, 0 skipped | Open questions in PHASE_3_COVERAGE.md |
+| 3B Data access | Pending | | | |
 | 4 Desk | Pending | | | |
 | 5 Overview and release | Pending | | | |
 
@@ -93,7 +95,7 @@ The extra cost is about 14 queries once per request (the ready-unit check). Noth
 ## Not separated yet (do not claim full ERPNext separation)
 
 - ERPNext reports: only the `company` filter is forced. Reports that ignore it are not verified.
-- Whitelisted methods that read by name with their own queries, including account and warehouse tree children, balances and item or party details.
+- Whitelisted methods that read by name with their own queries. Phase 3A closed the tree, balance, stock, item and party detail ones; see PHASE_3_COVERAGE.md for the rest.
 - Administrator skips `has_permission`: files, attachments, exports and print paths are not verified for that user.
 - Attachments, global search, dashboards, number cards, recent records, notifications, emails.
 - `db.set_value` and `db_set` run no hooks.
@@ -106,19 +108,62 @@ The extra cost is about 14 queries once per request (the ready-unit check). Noth
 
 DocTypes with a Company link on the installed site: 129 with a `company` field (accounting, stock, buying, selling, HR, assets, projects and the app's own), plus `Student Enrollment.unit`, `Trust Student.home_unit`, and `represents_company` on Customer and Supplier; 16 child tables (among them Item Default, Mode of Payment Account, Party Account); 6 single tools (Payment Reconciliation, Bank Reconciliation Tool and others). `Trust School.company` is not ownership. `Trust Unit Profile.company` is.
 
-## Rotating the test site's flow_server_secret (not done)
+## The test site is shared by two benches
 
-The secret authenticates Frappe's Flow daemon and its callbacks. The daemon reads `site_config.json` on every request, so it needs no restart. Web and worker processes cache site config for up to 60 seconds. Run on the bench, without printing the value:
+`frappe-bench-v16-dev/sites/zohra-v16-test.localhost` is a symbolic link to `frappe-bench-v16/sites/zohra-v16-test.localhost`. There is one `site_config.json`, one database and one set of files. A migrate, test run or config change from the development bench changes what the original bench sees under that name, including records our tests leave behind. Do not assume the two benches have separate test sites. Each bench still has its own redis cache and queues for it, so clear the cache on the bench being used. `zohra-v16.localhost` exists only in the original bench.
 
-    echo 'from frappe.installer import update_site_config; update_site_config("flow_server_secret", frappe.generate_hash(length=48))' | bench --site zohra-v16-test.localhost console
+The development bench has its own `sites/assets/assets.json` and copies of our built scripts. When the original bench rebuilds its assets, desk pages served by the development bench lose their styles until that list is refreshed.
 
-A Flow session running at that moment can fail its callback; start it again. Reviewed again in 2.1: the daemon is given the file and key name (`tenant_template` in `flow/daemon/lifecycle.py`), `callback.py` reads `frappe.conf`, and no restart is needed. That the daemon re-reads the file on each request was not observed running. The test site's config file lives in the original bench's sites folder, so rotation waits for the owner's go-ahead. Check `zohra-v16.localhost` and other sites only if their secrets were shown (they were not).
+## flow_server_secret of the test site: rotated 28 December 2026
+
+Done for `zohra-v16-test.localhost` only, with `frappe.installer.update_site_config` and a generated value, after checking that the link resolves to that one folder. Verified without printing either value: the value changed, every other key and the other site's config file are unchanged, the callback accepts the new value and rejects the old one, and the flow daemon's own token reader returns the new value from the file. The site had no Flow sessions. The daemon reads the file on each lookup and was not restarted.
+
+## Unresolved business reconciliation: ₹15,773
+
+The filed half-year pages show Food ₹5,63,825 and closing cash ₹33,677. The system computes ₹5,79,598 and ₹17,904. ZOHRA_BUILD_SPEC.md records the difference. 209 of 213 comparisons match and the other 4 are this one gap. It needs an answer from the hostel about the filed pages. No calculation, expectation or fictional amount was changed to force it. ZT-26 stays partial.
+
+## Phase 3A: standard ERPNext screens
+
+Details, gaps and open items: PHASE_3_COVERAGE.md. Screenshots (not committed): `screenshots/phase3a/`.
+
+Median of 7 on the test site, as an ordinary user, three units of data. "Without" is the same call with no company mode.
+
+| Action | Queries without, with | Time without, with |
+|---|---|---|
+| Open Chart of Accounts (roots and balances) | 3, 16 | 2.5, 7.7 ms |
+| Expand an account node | 1, 8 | 0.8, 4.0 ms |
+| Open Warehouse Tree | 1, 8 | 0.7, 3.8 ms |
+| Search accounts | 1, 4 | 1.2, 2.5 ms |
+| Search warehouses | 1, 4 | 0.8, 1.8 ms |
+| Item dashboard data | 2, 12 | 1.5, 4.8 ms |
+| Select an item in Purchase Invoice | 4, 10 | 1.7, 4.3 ms |
+| Stock quantity of an item | 1, 7 | 0.1, 2.9 ms |
+| Open a shared Item | 22, 27 | 6.4, 8.5 ms |
+| Linked counts on an Item | 9, 15 | 3.3, 6.4 ms |
+| Switch company | 3 with | 1.1 ms |
+
+## Phase 3A.1: pricing, valuation and mapping
+
+Policy and setup: PRICING_OWNERSHIP.md. Screenshots (not committed): `screenshots/phase3a1/`.
+
+Median of 7 on the test site, as an ordinary user. "Without" is the same call with no company mode.
+
+| Action | Queries without, with | Time without, with |
+|---|---|---|
+| Select an item in Purchase Order | 6, 15 | 7.8, 20.1 ms |
+| Valuation rate | 4, 11 | 4.4, 12.7 ms |
+| Supplier defaults | 16, 28 | 17.9, 34.4 ms |
+| Map an order to a receipt | 45, 60 | 46.5, 56.6 ms |
+| Open a shared Item | 22, 27 | 23.8, 28.2 ms |
+| Item prices tab | 1, 9 | 1.8, 8.7 ms |
+
+`bench build` run from the development bench also rewrites the original bench's `sites/assets/assets.json` and Frappe's island files, because both benches share the `frappe` app folder. On 1 January 2027 it did: the file names were unchanged and every entry of the original bench's list resolves. Do not build from the development bench while the original bench is in use.
 
 ## Before migrating an existing site
 
 Full plan: `MIGRATION_PLAN.md` at the repository root. Summary:
 
-1. Back up. 2. Migrate (adds two fields, gives existing units a colour). 3. In Trust Settings, choose the Parent Company. Existing units are not under it: each must be reviewed and its Parent Company set by hand, or it will not be offered. Before a parent is chosen, only companies with a Trust Unit Profile are offered: on `zohra-v16.localhost` today that is one of two, so Zohra Destitute Home needs a profile (Set up a unit needs a parent first).
+1. Back up. 2. Migrate (adds the company and price list fields, gives existing units a colour). Then give every buying Price List its company or the shared mark (PRICING_OWNERSHIP.md). 3. In Trust Settings, choose the Parent Company. Existing units are not under it: each must be reviewed and its Parent Company set by hand, or it will not be offered. Before a parent is chosen, only companies with a Trust Unit Profile are offered: on `zohra-v16.localhost` today that is one of two, so Zohra Destitute Home needs a profile (Set up a unit needs a parent first).
 
 ## Other
 
