@@ -1,10 +1,10 @@
 """Buying rates, price lists, valuation and document mapping belong to one company (Phase 3A.1), over real HTTP."""
 
-import inspect
 import json
 from unittest.mock import patch
 
 import frappe
+from erpnext.stock import get_item_details
 from frappe.tests.utils import FrappeTestCase
 from frappe.utils import today
 
@@ -73,12 +73,6 @@ class TestCompanyPricing(FrappeTestCase):
 		}  # fmt: skip
 		return self.answer(device, f"{DETAILS}.get_item_details", {"ctx": json.dumps(ctx)})
 
-	def test_the_replaced_erpnext_functions_still_take_the_same_arguments(self):
-		for name, (module, replacement) in pricing.REPLACED.items():
-			self.assertIs(getattr(module, name), replacement, name)
-			original = inspect.unwrap(pricing.ORIGINALS[name])
-			self.assertEqual(list(inspect.signature(original).parameters), list(inspect.signature(replacement).parameters), name)
-
 	def test_last_rate_and_price_follow_the_company(self):
 		for user, device in self.people(A):
 			for company in (A, B, C, A):
@@ -110,8 +104,8 @@ class TestCompanyPricing(FrappeTestCase):
 					gas = self.answer(device, f"{DETAILS}.get_valuation_rate", {"item_code": "Zt Gas", "company": company})
 					self.assertEqual(gas["valuation_rate"], GAS_RATE.get(company, 0))
 		# no stock here: not the item master's typed rate, and not another company's
-		self.assertEqual(pricing.get_valuation_rate_for_details("Zt Jaggery", A, "Hostel Store - SUA")["valuation_rate"], 0)
-		self.assertEqual(pricing.get_valuation_rate_for_details("Rice", A, "Hostel Store - SUB")["valuation_rate"], 0)
+		self.assertEqual(get_item_details._get_valuation_rate("Zt Jaggery", A, "Hostel Store - SUA")["valuation_rate"], 0)
+		self.assertEqual(get_item_details._get_valuation_rate("Rice", A, "Hostel Store - SUB")["valuation_rate"], 0)
 
 	def test_another_companys_prices_are_not_reachable(self):
 		other = frappe.db.get_value("Item Price", {"price_list": "Zt Buy SUB"})
@@ -186,6 +180,36 @@ class TestCompanyPricing(FrappeTestCase):
 		self.answer(device, "frappe.desk.form.save.savedocs", {"doc": json.dumps(form), "action": "Save"})
 		frappe.db.rollback()
 		self.assertEqual(frappe.db.get_value("Item", "Rice", "last_purchase_rate"), stored)
+
+	def test_the_item_masters_own_rates_stay_with_the_system_manager(self):
+		frappe.db.set_value("Item", "Rice", {"valuation_rate": 41, "standard_rate": 42})
+		frappe.db.commit()
+		self.addCleanup(frappe.db.commit)
+		self.addCleanup(frappe.db.set_value, "Item", "Rice", {"valuation_rate": 0, "standard_rate": 0})
+		get = "/api/method/frappe.desk.form.load.getdoc?doctype=Item&name=Rice"
+		rows = '/api/resource/Item?fields=["name","valuation_rate","standard_rate"]&filters=[["name","=","Rice"]]'
+		for user, device in self.people(A):
+			seen = (41, 42) if user == "Administrator" else (0, 0)
+			with self.subTest(user=user):
+				form = device.call("get", get).json["docs"][0]
+				self.assertEqual((form["valuation_rate"], form["standard_rate"]), seen)
+				row = device.call("get", rows).json["data"][0]
+				self.assertEqual((row["valuation_rate"], row["standard_rate"]), seen)
+				self.answer(device, "frappe.desk.form.save.savedocs", {"doc": json.dumps(form), "action": "Save"})
+				frappe.db.rollback()
+				self.assertEqual(frappe.db.get_value("Item", "Rice", ["valuation_rate", "standard_rate"]), (41, 42))
+		device = self.device(A)
+		refused = [
+			("frappe.client.get_list", {"doctype": "Item", "order_by": "last_purchase_rate desc"}),
+			("frappe.client.get_list", {"doctype": "Item", "filters": [["last_purchase_rate", ">", 50]]}),
+			("frappe.client.get_count", {"doctype": "Item", "filters": {"valuation_rate": 41}}),
+			("frappe.desk.reportview.get", {"doctype": "Item", "fields": ["`tabItem`.`name`"], "group_by": "`tabItem`.`standard_rate`"}),
+			("frappe.desk.reportview.export_query", {"doctype": "Item", "fields": ["`tabItem`.`last_purchase_rate`"], "file_format_type": "CSV"}),
+		]
+		for method, args in refused:
+			with self.subTest(method=method, args=args):
+				self.assertGreaterEqual(self.post(device, method, args)[0], 400)
+		self.answer(device, "frappe.client.get_list", {"doctype": "Item", "order_by": "item_name"})
 
 	def test_linked_counts_follow_the_company(self):
 		device = self.device(A)

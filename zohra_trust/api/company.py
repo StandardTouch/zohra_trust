@@ -4,6 +4,7 @@ import frappe
 from frappe import _
 from frappe.utils import cint, flt
 
+from zohra_trust.api import prices
 from zohra_trust.setup.create_unit import ACCOUNTS, BANK_MODES, create_unit, needs_bank, stored_company_name
 from zohra_trust.utils import company_context
 from zohra_trust.utils.active_company import unit_setup
@@ -223,7 +224,10 @@ def inspect_bank(v, result):
 def preview_unit(values):
 	frappe.only_for("System Manager")
 	v = parse(values)
-	return {**inspect(v), "company": v.company}
+	result = inspect(v)
+	if v.company and v.abbr:
+		prices.check_step(v, result)
+	return {**result, "company": v.company}
 
 
 @frappe.whitelist(methods=["POST"])
@@ -231,12 +235,16 @@ def setup_unit(values):
 	"""Create what is missing, or nothing: any failure undoes the whole setup."""
 	frappe.only_for("System Manager")
 	v = parse(values)
-	if blocking := inspect(v)["blocking"]:
+	result = inspect(v)
+	if not result["blocking"]:
+		prices.check_step(v, result)
+	if blocking := result["blocking"]:
 		frappe.throw("<br>".join(blocking), title=_("Fix these first"))
 	frappe.db.savepoint("unit_setup")
 	try:
 		with unit_setup(v.company):
 			apply(v)
+			prices.apply_step(v)
 		if problems := readiness(v.company)[0]:
 			frappe.throw("<br>".join(problems), title=_("The unit could not be completed"))
 	except Exception:

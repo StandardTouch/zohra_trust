@@ -9,17 +9,14 @@ Updated 1 January 2027. Phase 1 and Phase 2 with its hardening (2.1) are committ
 | 2 Context and ownership, with 2.1 hardening | Done, waiting for review | Local commit on the feature branch | 190 tests passed, 0 failed, 0 skipped; ZT-04 to 12 and 21 passed, ZT-26 partial | Phase 3 gaps below |
 | 3A Standard ERPNext screens | Approved direction | Local commit on the feature branch | 204 tests passed; see PHASE_3_COVERAGE.md | Its open list |
 | 3A.1 Pricing, valuation, mapping | Done, waiting for review | Same commit | 221 tests passed, 0 failed, 0 skipped | Open questions in PHASE_3_COVERAGE.md |
+| 3A.2 Architecture hardening | Done, waiting for review | Local commit on the feature branch | 248 tests passed, 0 failed, 0 skipped; filed half-year 209 of 213, INR 15,773 open | `RUNTIME_REPLACEMENTS.md`, `ENVIRONMENT.md` |
 | 3B Data access | Pending | | | |
 | 4 Desk | Pending | | | |
 | 5 Overview and release | Pending | | | |
 
 ## Where the code is
 
-Development moved to an isolated bench, so the running `zohra-v16.localhost` is not affected.
-
-- `~/Desktop/frappe-bench-v16-dev/apps/zohra_trust`: git worktree of the feature branch.
-- `~/Desktop/frappe-bench-v16-dev/frappe.sh --site zohra-v16-test.localhost <command>` runs Frappe commands against it. Frappe, ERPNext and the Python environment are shared read-only with `frappe-bench-v16`. It uses its own redis (`redis-server --port 13999`), which must be running.
-- `~/Desktop/frappe-bench-v16/apps/zohra_trust` is back on `version-16` with original code. This build kit is committed on the feature branch; the untracked copy in the original checkout is the old handoff and is no longer updated.
+`~/Desktop/frappe-bench-v16-dev/apps/zohra_trust`, a git worktree of the feature branch, in an isolated bench: see `ENVIRONMENT.md`. The business bench stays on `version-16` with original code.
 
 ## Versions
 

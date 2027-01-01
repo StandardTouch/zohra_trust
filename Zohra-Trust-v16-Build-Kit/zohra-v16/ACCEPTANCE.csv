@@ -34,3 +34,8 @@ P3A1-02,Valuation,"Stock and non-stock valuation per company; none where never b
 P3A1-03,API,"Read, choose or save with another company's or an unassigned price list",Refused or hidden,Passed,test_company_pricing: ordinary user and Administrator
 P3A1-04,API,"Map B's order or bill while in A; ask its linked counts","Refused before any data is returned",Passed,test_company_pricing and browser
 P3A1-05,Stock,"New Material Consumption, copy yesterday, submit, cancel, switch","Unit's store shown; only this unit's previous day",Passed,"HTTP and browser"
+P3A2-01,Pricing,"Price list step in unit setup and readiness report","Nothing assigned automatically; change previewed",Passed,"test_price_readiness and headless Chrome"
+P3A2-02,Valuation,"Dated, expired, future, supplier, batch and disagreeing prices","Only an authorised price valid on the posting date",Passed,test_valuation_history
+P3A2-03,Valuation,"Repost after every price changed","Posted quantities, rates and values unchanged",Passed,test_valuation_history
+P3A2-04,Runtime,"Site without the app in the same Python process","ERPNext behaviour",Passed,"Two real sites, one process"
+P3A2-05,Environment,"Build in the development bench","Business bench assets and sources unchanged",Passed,"SHA-256 of 200 files"

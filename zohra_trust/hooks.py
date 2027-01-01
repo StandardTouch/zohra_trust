@@ -299,6 +299,13 @@ after_migrate = [
 ]
 after_sync = "zohra_trust.setup.permissions.keep_standard_permissions"  # install does not run after_migrate
 
+# a rate a stock receipt needs comes from its own company or a shared price list (utils/pricing.py)
+doc_events["Stock Entry"] = {**_correction, "validate": "zohra_trust.utils.pricing.validate_incoming_rates"}
+doc_events["Stock Reconciliation"] = {"before_validate": "zohra_trust.utils.pricing.validate_incoming_rates"}
+# install the ERPNext wrappers before anything runs, in web workers and job workers alike (utils/pricing.py)
+before_request = ["zohra_trust.utils.pricing.install"]
+before_job = ["zohra_trust.utils.pricing.install"]
+
 # Company mode (spec 11)
 app_include_js = ["company_mode.bundle.js", "step_bar.bundle.js", "home_pending.bundle.js"]
 permission_query_conditions = {"*": "zohra_trust.utils.active_company.query_conditions"}
@@ -316,6 +323,7 @@ override_whitelisted_methods = {
 	"erpnext.stock.utils.get_latest_stock_qty": "zohra_trust.api.stock.get_latest_stock_qty",
 	"frappe.desk.notifications.get_open_count": "zohra_trust.api.counts.get_open_count",
 	"erpnext.accounts.party.get_party_details": "zohra_trust.api.buying.get_party_details",
+	"erpnext.controllers.accounts_controller.update_child_qty_rate": "zohra_trust.api.buying.update_child_qty_rate",
 }
 # shared masters go to the desk without other companies' rows (utils/surfaces.py SHARED_MASTERS)
 extend_doctype_class = {

@@ -4,21 +4,26 @@ Price lists: a buying Price List is usable by the company it names (`custom_comp
 `custom_shared` is ticked. One with neither is usable by none while working in a company.
 
 ERPNext reads purchase history and valuation through module functions that take no company, and calls them from
-Python, where no hook or method override reaches. `install` replaces exactly those five functions. Each replacement
-keeps ERPNext's rules and adds the company. tests/test_company_pricing.py fails if ERPNext changes their signatures.
+Python, where no hook or method override reaches. `install` wraps exactly those named in TARGETS. Each wrapper
+runs ERPNext's own function on a site without this app, and while the app is being installed or migrated.
+Why each is needed, and how to check an ERPNext upgrade: Zohra-Trust-v16-Build-Kit/zohra-v16/RUNTIME_REPLACEMENTS.md.
 """
 
+import functools
 from contextlib import contextmanager
 
 import erpnext
 import frappe
+from erpnext.buying import utils as buying_utils
 from erpnext.buying.doctype.purchase_order import purchase_order
 from erpnext.stock import get_item_details, stock_ledger
 from erpnext.stock.doctype.item import item as item_module
+from erpnext.stock.doctype.stock_entry import stock_entry
+from erpnext.subcontracting.doctype.subcontracting_receipt import subcontracting_receipt
 from frappe import _
 from frappe.query_builder import Order
 from frappe.query_builder.functions import Sum
-from frappe.utils import flt
+from frappe.utils import flt, getdate, nowdate
 
 from zohra_trust.utils import company_context as ctx_service
 
@@ -136,21 +141,111 @@ class BuyingDocument:
 			for row, values in kept:  # ERPNext fell back to the item master's rate, which may be another company's
 				row.update(values)
 
-	# Item.last_purchase_rate stays ERPNext's site-wide figure; company screens never show it (utils/surfaces.py)
+	def set_last_purchase_rate(self):
+		if not ctx_service.current():
+			return super().set_last_purchase_rate()
+		with self._buying_company():
+			super().set_last_purchase_rate()
+
+	# ERPNext writes Item.last_purchase_rate from inside submit and cancel, where the lookups above see one
+	# company. That field stays ERPNext's site-wide figure (company screens never show it), so it is written
+	# again afterwards. Nothing else runs without the company.
 	def on_submit(self):
-		with flag("zohra_all_companies", True):
-			super().on_submit()
+		super().on_submit()
+		write_site_wide_rate(self, is_submit=1)
 
 	def on_cancel(self):
-		with flag("zohra_all_companies", True):
-			super().on_cancel()
+		super().on_cancel()
+		write_site_wide_rate(self, is_submit=0)
 
 
-# --- the five ERPNext functions ------------------------------------------------------------------
+def write_site_wide_rate(doc, is_submit):
+	if doc.doctype not in ("Purchase Order", "Purchase Receipt", "Purchase Invoice") or doc.get("is_return"):
+		return
+	if not rate_company():
+		return  # nothing was filtered
+	with flag("zohra_all_companies", True):
+		buying_utils.update_last_purchase_rate(doc, is_submit)
 
 
-def get_purchase_voucher_details(doctype, item_code, document_name=None):
+def approved_price(item_code, company, posting_date=None, batch_no=None):
+	"""The buying price per stock unit that may value this company's stock on that date, or None.
+
+	The unit's own list decides; only when it has no price do the shared lists count, and they must agree.
+	Never a supplier's or customer's negotiated price, never a list in another currency. Within a list the
+	choice is ERPNext's own (valid on the date, batch first, then latest Valid From).
+	"""
+	currency = company and erpnext.get_company_currency(company)
+	if not currency:
+		return
+	own = unit_price_list(company)
+	shared = frappe.get_all("Price List", filters={"custom_shared": 1, "buying": 1, "enabled": 1}, pluck="name")
+	for price_lists in ([own] if own else [], [name for name in shared if name != own]):
+		rates = {
+			flt(rate, 6)
+			for name in price_lists
+			if frappe.db.get_value("Price List", name, "currency") == currency
+			for rate in list_rates(name, item_code, getdate(posting_date or nowdate()), batch_no)
+		}
+		if rates:
+			return rates.pop() if len(rates) == 1 else None
+
+
+def list_rates(price_list, item_code, posting_date, batch_no):
+	"""This list's general price per stock unit. Several only if its other units of measure disagree."""
+	stock_uom = frappe.get_cached_value("Item", item_code, "stock_uom")
+	others = frappe.get_all("UOM Conversion Detail", {"parenttype": "Item", "parent": item_code, "uom": ["!=", stock_uom]}, ["uom", "conversion_factor"])
+	rates = []
+	for uom, factor in [(stock_uom, 1), *((row.uom, row.conversion_factor) for row in others)]:
+		ctx = {"price_list": price_list, "uom": uom, "transaction_date": posting_date, "batch_no": batch_no}
+		price = next((row for row in get_item_details.get_item_price(ctx, item_code, limit=None) if not row.packing_unit), None)
+		if price and flt(price.price_list_rate) and flt(factor):
+			rates.append(flt(price.price_list_rate) / flt(factor))
+			if uom == stock_uom:
+				break  # ERPNext prefers a price in the stock unit
+	return rates
+
+
+def posted_rate(item_code, warehouse, voucher_type, voucher_no, creation=None):
+	"""The rate this voucher already has in the stock ledger, so that a repost cannot change it with today's
+	price lists. None for an entry that is only being posted now."""
+	filters = {"item_code": item_code, "warehouse": warehouse, "voucher_type": voucher_type, "voucher_no": voucher_no, "is_cancelled": 0}
+	if creation:
+		filters["creation"] = creation
+	rate = voucher_no and frappe.db.get_value("Stock Ledger Entry", filters, "valuation_rate")
+	if flt(rate):
+		return flt(rate)
+	if rate is not None and frappe.flags.through_repost_item_valuation:
+		return 0.0
+
+
+def missing_rate(item_code, company):
+	frappe.throw(
+		_(
+			"No valuation rate for {0} in {1}: it has no stock history in this warehouse and no single price valid "
+			"on the posting date in the company's buying price list or the shared ones. Enter the rate on the row, "
+			"or add or correct an Item Price."
+		).format(item_code, company),
+		title=_("Valuation Rate Missing"),
+	)
+
+
+# --- the wrapped ERPNext functions ----------------------------------------------------------------
+# Each takes ERPNext's own function first and calls it whenever the company rules do not apply.
+
+
+def active():
+	"""Only on a site that has this app, and never while it is being installed or migrated."""
+	if frappe.flags.in_install or frappe.flags.in_migrate or frappe.flags.in_patch:
+		return False
+	return "zohra_trust" in frappe.get_installed_apps()
+
+
+def get_purchase_voucher_details(original, doctype, item_code, document_name=None):
 	"""erpnext.stock.doctype.item.item, with the company."""
+	company = active() and rate_company()
+	if not company:
+		return original(doctype, item_code, document_name)
 	parent = frappe.qb.DocType(doctype)
 	child = frappe.qb.DocType(doctype + " Item")
 	query = (
@@ -166,8 +261,7 @@ def get_purchase_voucher_details(doctype, item_code, document_name=None):
 		.where(child.is_free_item == 0)
 		.where(parent.is_internal_supplier == 0)
 	)  # fmt: skip
-	if company := rate_company():
-		query = query.where(parent.company == company)
+	query = query.where(parent.company == company)
 	if document_name:
 		query = query.where(parent.name != document_name)
 	if doctype in ("Purchase Receipt", "Purchase Invoice"):
@@ -178,17 +272,25 @@ def get_purchase_voucher_details(doctype, item_code, document_name=None):
 	return query.limit(1).run(as_dict=1)
 
 
-def item_last_purchase_rate(name, conversion_rate, item_code, conversion_factor=1.0):
+def get_last_purchase_details(original, item_code, doc_name=None, conversion_rate=1.0, conversion_factor=1.0):
+	"""ERPNext caches this for the request by its arguments, which name no company: one company's answer
+	would be handed to the next lookup. Its own function is run without the cache."""
+	find = original.__wrapped__ if active() else original
+	return find(item_code, doc_name, conversion_rate, conversion_factor)
+
+
+def item_last_purchase_rate(original, name, conversion_rate, item_code, conversion_factor=1.0):
 	"""erpnext ... purchase_order. No purchase in this company: 0, not the item master's rate."""
+	if not (active() and rate_company()):
+		return original(name, conversion_rate, item_code, conversion_factor)
 	details = item_module.get_last_purchase_details(item_code, name)
-	rate = details.get("base_net_rate") if details else None
-	if rate is None and not rate_company():
-		rate = frappe.get_cached_value("Item", item_code, "last_purchase_rate")
-	return flt(rate) * (flt(conversion_factor) or 1.0) / (flt(conversion_rate) or 1.0)
+	return flt(details.get("base_net_rate")) * (flt(conversion_factor) or 1.0) / (flt(conversion_rate) or 1.0)
 
 
-def get_valuation_rate_for_details(item_code, company, warehouse=None):
+def get_valuation_rate_for_details(original, item_code, company, warehouse=None):
 	"""erpnext.stock.get_item_details._get_valuation_rate: this company's stock and purchases only."""
+	if not active():
+		return original(item_code, company, warehouse)
 	if warehouse:
 		owner, is_group = frappe.get_cached_value("Warehouse", warehouse, ["company", "is_group"])
 		if is_group or owner != company:
@@ -213,42 +315,111 @@ def get_valuation_rate_for_details(item_code, company, warehouse=None):
 	return {"valuation_rate": flt(rate[0][0]) if rate else 0.0}
 
 
-def get_buying_price_per_stock_uom(item_code, currency):
-	"""erpnext.stock.stock_ledger: a posting fallback. It knows no company, so only shared price lists count."""
-	shared = frappe.get_all("Price List", filters={"custom_shared": 1, "buying": 1}, pluck="name")
-	price = shared and frappe.db.get_value(
-		"Item Price",
-		{"item_code": item_code, "buying": 1, "currency": currency, "price_list": ["in", shared]},
-		["price_list_rate", "uom"],
-		as_dict=True,
-	)
-	if not price:
+def get_posting_rate(
+	original, item_code, warehouse, voucher_type, voucher_no, allow_zero_rate=False, currency=None, company=None,
+	fallbacks=True, raise_error_if_no_rate=True, batch_no=None, serial_and_batch_bundle=None, posting_datetime=None, creation=None,
+):  # fmt: skip
+	"""erpnext.stock.stock_ledger.get_valuation_rate. ERPNext's ledger history is used exactly as it is.
+
+	Only its last resort is replaced: it reads the item master's typed rates and any company's Item Price.
+	A rate already posted is kept. A zero that only this restriction would cause is refused.
+	"""
+	keywords = dict(
+		currency=currency, company=company, batch_no=batch_no, serial_and_batch_bundle=serial_and_batch_bundle,
+		posting_datetime=posting_datetime, creation=creation,
+	)  # fmt: skip
+	args = (item_code, warehouse, voucher_type, voucher_no, allow_zero_rate)
+	if not active():
+		return original(*args, fallbacks=fallbacks, raise_error_if_no_rate=raise_error_if_no_rate, **keywords)
+	rate = original(*args, fallbacks=False, raise_error_if_no_rate=False, **keywords)
+	if rate is not None:
+		return rate
+	if (rate := posted_rate(item_code, warehouse, voucher_type, voucher_no, creation)) is not None:
+		return rate
+	company = company or frappe.get_cached_value("Warehouse", warehouse, "company")
+	keywords["company"] = company
+	if fallbacks and (rate := approved_price(item_code, company, posting_datetime, batch_no)):
+		return rate
+	if allow_zero_rate or not raise_error_if_no_rate:
 		return 0.0
-	return flt(price.price_list_rate) / get_item_details.get_conversion_factor(item_code, price.uom)["conversion_factor"]
+	# refused where ERPNext refuses (perpetual inventory), and where it would have taken a rate we may not use
+	if erpnext.is_perpetual_inventory_enabled(company) or (
+		fallbacks and original(*args, fallbacks=True, raise_error_if_no_rate=False, **keywords)
+	):
+		missing_rate(item_code, company)
+	return 0.0
 
 
-def insert_item_price(ctx):
+def insert_item_price(original, ctx):
 	"""A transaction must not write its negotiated rate into a list that other companies read."""
-	if rate_company() and ctx.price_list and frappe.db.get_value("Price List", ctx.price_list, "custom_shared"):
+	if active() and rate_company() and ctx.price_list and frappe.db.get_value("Price List", ctx.price_list, "custom_shared"):
 		return
-	return ORIGINALS["insert_item_price"](ctx)
+	return original(ctx)
 
 
-REPLACED = {
-	"get_purchase_voucher_details": (item_module, get_purchase_voucher_details),
-	"item_last_purchase_rate": (purchase_order, item_last_purchase_rate),
-	"_get_valuation_rate": (get_item_details, get_valuation_rate_for_details),
-	"get_buying_price_per_stock_uom": (stock_ledger, get_buying_price_per_stock_uom),
-	"insert_item_price": (get_item_details, insert_item_price),
+# --- stock documents: never a silent zero, never another company's rate ---------------------------
+
+
+def validate_incoming_rates(doc, method=None):
+	"""doc_events on Stock Entry (validate) and Stock Reconciliation (before_validate)."""
+	if not active():
+		return
+	if doc.doctype == "Stock Entry":
+		if doc.purpose != "Material Receipt":
+			return  # every other purpose takes the rate of the stock it consumes
+		for row in doc.items:
+			if row.t_warehouse and not flt(row.basic_rate) and not row.allow_zero_valuation_rate:
+				missing_rate(row.item_code, doc.company)
+		return
+	for row in doc.items:
+		# ERPNext would read any company's Item Price, then the item master, for a row with no rate
+		if not row.qty or row.valuation_rate not in ("", None) or row.get("allow_zero_valuation_rate"):
+			continue
+		history = {"item_code": row.item_code, "warehouse": row.warehouse, "is_cancelled": 0, "posting_date": ["<=", doc.posting_date]}
+		if frappe.db.exists("Stock Ledger Entry", history):
+			continue
+		row.valuation_rate = approved_price(row.item_code, doc.company, doc.posting_date, row.get("batch_no")) or missing_rate(
+			row.item_code, doc.company
+		)
+
+
+TARGETS = {
+	# wrapper: ((module, name), ...). The first is where ERPNext defines it; the rest import it by name.
+	get_purchase_voucher_details: ((item_module, "get_purchase_voucher_details"),),
+	get_last_purchase_details: (
+		(item_module, "get_last_purchase_details"),
+		(buying_utils, "get_last_purchase_details"),
+		(purchase_order, "get_last_purchase_details"),
+	),
+	item_last_purchase_rate: ((purchase_order, "item_last_purchase_rate"),),
+	get_valuation_rate_for_details: ((get_item_details, "_get_valuation_rate"),),
+	get_posting_rate: (
+		(stock_ledger, "get_valuation_rate"),
+		(stock_entry, "get_valuation_rate"),
+		(subcontracting_receipt, "get_valuation_rate"),
+	),
+	insert_item_price: ((get_item_details, "insert_item_price"),),
 }
-ORIGINALS = {}
 
 
-def install():
-	for name, (module, replacement) in REPLACED.items():
-		if getattr(module, name) is not replacement:
-			ORIGINALS[name] = getattr(module, name)
-			setattr(module, name, replacement)
+def install(*args, **kwargs):
+	"""Idempotent. Also the before_request and before_job hook, so it does not depend on who imports what first."""
+	for wrapper, places in TARGETS.items():
+		current = getattr(*places[0])
+		installed = current if hasattr(current, "zohra_original") else bind(wrapper, current)
+		for module, name in places:
+			if getattr(module, name) is not installed:
+				setattr(module, name, installed)
+
+
+def bind(wrapper, original):
+	@functools.wraps(original)
+	def installed(*args, **kwargs):
+		return wrapper(original, *args, **kwargs)
+
+	installed.zohra_original = original
+	installed.zohra_wrapper = wrapper
+	return installed
 
 
 install()

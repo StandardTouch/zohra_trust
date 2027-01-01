@@ -59,6 +59,17 @@ Record both times and require no difference except the new records named above:
 5. Reconcile.
 6. Start workers, let one ordinary user per role check both units, then reopen.
 
+## Price lists and valuation
+
+Before deployment, on the restored copy and read only:
+
+1. Run `zohra_trust.api.prices.readiness`. Assign every buying price list that must stay in use.
+2. Check Valid From on Item Prices. ERPNext sets it to the entry date, so a price does not value earlier postings.
+3. Run `zohra_trust.api.prices.valuation_preflight`. Record the listed vouchers with quantity and rate.
+4. Do not use Recreate Stock Ledgers on a listed item and warehouse without comparing with that record.
+
+Deployment itself reposts nothing.
+
 ## Rollback
 
 Stop users and workers. Keep a copy of the failed database for study. Restore the pre-migration database and files, check out the recorded app commit, rebuild assets, reconcile against the "before" figures, then reopen. Entries made after cutover are not in the backup: list them from the failed copy and re-enter them by hand.

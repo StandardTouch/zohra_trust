@@ -351,6 +351,15 @@ def guard_shared_rows(doc, method):
 		require_revision(context)
 
 
+def refuse_column(field):
+	frappe.throw(
+		_("Items cannot be sorted or filtered by {0}: it is one figure for all companies. Use the purchase history of this company.").format(
+			_(frappe.get_meta("Item").get_label(field))
+		),
+		title=_("Not Available"),
+	)
+
+
 def api_method():
 	"""The whitelisted method this request calls, or None."""
 	path = frappe.local.request.path
@@ -422,7 +431,7 @@ def check_request():
 	if context := ctx_service.current():
 		surfaces.check_sources(method, context, refuse)
 		surfaces.check_method(method, context, refuse)
-		surfaces.mark_item_rates(method)
+		surfaces.mark_item_rates(method, refuse_column)
 		surfaces.limit_rows(method, context, refuse)
 		surfaces.keep_hidden_rows(method, context)
 

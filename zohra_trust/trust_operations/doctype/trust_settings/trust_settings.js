@@ -4,6 +4,7 @@ frappe.ui.form.on("Trust Settings", {
 		if (!frappe.user.has_role("System Manager")) return;
 		frm.add_custom_button(__("Set up a unit"), () => zohra_unit_dialog(frm));
 		frm.add_custom_button(__("Check units"), () => zohra_check_units());
+		frm.add_custom_button(__("Check price lists"), () => zohra_check_price_lists());
 	},
 });
 
@@ -44,6 +45,13 @@ function zohra_unit_dialog(frm) {
 			{ fieldname: "bank_account", fieldtype: "Select", label: __("Existing bank ledger account"), hidden: 1 },
 			{ fieldname: "letter_head", fieldtype: "Link", label: __("Letter Head"), options: "Letter Head" },
 			{ fieldname: "colour", fieldtype: "Color", label: __("Colour") },
+			{
+				fieldname: "price_list_action", fieldtype: "Select", label: __("Buying price list"),
+				options: ["", "Create a price list for this unit", "Use this unit's own price list", "Use a shared price list", "Continue without a price list"],
+				// a choice made for one action is not a choice for another
+				onchange: () => dialog.set_value("price_list", ""),
+			},
+			{ fieldname: "price_list", fieldtype: "Autocomplete", label: __("Price list"), description: __("A new name, or one of the lists the preview offers"), depends_on: "eval:doc.price_list_action && doc.price_list_action !== 'Continue without a price list'" },
 			{ fieldname: "preview", fieldtype: "HTML" },
 		],
 		primary_action_label: __("Preview"),
@@ -61,8 +69,12 @@ function zohra_unit_dialog(frm) {
 					dialog.set_df_property("bank_account", "options", ["", ...message.bank_choices]);
 					dialog.set_df_property("bank_account", "hidden", 0);
 				}
+				const lists = message.price_lists || { own: [], shared: [] };
+				const action = values.price_list_action || "";
+				dialog.fields_dict.price_list.set_data(action.includes("shared") ? lists.shared : lists.own);
 				if (message.blocking.length) return;
-				frappe.confirm(__("Set up {0} now?", [frappe.utils.escape_html(message.company)]), () =>
+				const warnings = message.warnings.map((row) => frappe.utils.escape_html(row)).join("<br>");
+				frappe.confirm([warnings, __("Set up {0} now?", [frappe.utils.escape_html(message.company)])].filter(Boolean).join("<br><br>"), () =>
 					frappe.call({ method: "zohra_trust.api.company.setup_unit", args: { values: args }, freeze: true }).then(() => {
 						dialog.hide();
 						frappe.msgprint(__("{0} is ready. Reload to see it in the company list.", [frappe.utils.escape_html(message.company)]));
@@ -72,4 +84,44 @@ function zohra_unit_dialog(frm) {
 		},
 	});
 	dialog.show();
+}
+
+function zohra_check_price_lists() {
+	frappe.call("zohra_trust.api.prices.readiness").then(({ message }) => {
+		const dialog = new frappe.ui.Dialog({
+			title: __("Buying price lists"),
+			fields: [
+				{ fieldname: "report", fieldtype: "HTML" },
+				{ fieldtype: "Section Break", label: __("Say whose a price list is") },
+				{ fieldname: "price_list", fieldtype: "Select", label: __("Price list"), options: ["", ...message.lists] },
+				{ fieldname: "company", fieldtype: "Select", label: __("Belongs to"), options: ["", ...message.companies], depends_on: "eval:!doc.shared" },
+				{ fieldname: "shared", fieldtype: "Check", label: __("Shared by every company") },
+			],
+			primary_action_label: __("Preview"),
+			primary_action: ({ price_list, company, shared }) => {
+				if (!price_list) return;
+				const args = { price_list, company: shared ? "" : company || "", shared: shared ? 1 : 0 };
+				frappe.call("zohra_trust.api.prices.preview_assignment", args).then(({ message: effect }) => {
+					if (effect.blocking.length) return frappe.msgprint(effect.blocking.map((row) => frappe.utils.escape_html(row)).join("<br>"));
+					frappe.confirm(effect.changes.map((row) => frappe.utils.escape_html(row)).join("<br>"), () =>
+						frappe.call({ method: "zohra_trust.api.prices.assign", args }).then(() => {
+							dialog.hide();
+							zohra_check_price_lists();
+						})
+					);
+				});
+			},
+		});
+		const sections = [
+			[__("Not assigned: used by no company"), message.unassigned],
+			[__("Both shared and owned"), message.conflicting],
+			[__("Disabled"), message.disabled],
+			[__("Companies without a buying price list"), message.without_default],
+			[__("Wrong mappings"), message.wrong_mapping],
+		];
+		dialog.fields_dict.report.$wrapper.html(
+			sections.map(([title, rows]) => zohra_list(title, rows)).join("") || __("Nothing to correct.")
+		);
+		dialog.show();
+	});
 }
