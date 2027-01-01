@@ -65,12 +65,12 @@ def stored():
 	return value
 
 
-def permitted(company):
+def permitted(company, user=None):
 	"""The user's own User Permissions on Company stay in force, read as Frappe reads them.
 
 	A restriction that applies only to some other DocType does not limit which company can be worked in.
 	"""
-	rules = frappe.permissions.get_user_permissions(frappe.session.user).get("Company", [])
+	rules = frappe.permissions.get_user_permissions(user or frappe.session.user).get("Company", [])
 	allowed = frappe.permissions.get_allowed_docs_for_doctype(rules, "Company")
 	return not allowed or company in allowed
 

@@ -162,7 +162,7 @@
 
 	// A report's company filter shows the active company and cannot be changed. The server checks it again.
 	function lock_report_company(tries = 12) {
-		const [view, name] = frappe.get_route();
+		const [view, name] = frappe.get_route() || []; // null while the first page is still routing
 		if (!active() || view !== "query-report") return;
 		const report = frappe.query_report;
 		const filter = report && report.report_name === name && (report.filters || []).find((f) => f.df.fieldname === "company");

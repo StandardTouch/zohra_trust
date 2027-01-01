@@ -336,6 +336,8 @@ extend_doctype_class = {
 # buying documents take rates and price lists of their own company (utils/pricing.py)
 for doctype in ("Purchase Order", "Purchase Receipt", "Purchase Invoice", "Supplier Quotation", "Material Request"):
 	extend_doctype_class[doctype] = ["zohra_trust.utils.pricing.BuyingDocument"]
+extend_doctype_class["Auto Email Report"] = ["zohra_trust.utils.reports.ScopedEmailReport"]
+doc_events["Auto Email Report"] = {e: "zohra_trust.utils.reports.check_email" for e in ("validate", "on_trash")}
 extend_bootinfo = ["zohra_trust.utils.active_company.extend_bootinfo"]
 doc_events["*"] = {
 	event: "zohra_trust.utils.active_company.guard"

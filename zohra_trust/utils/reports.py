@@ -12,6 +12,7 @@ from frappe.utils import cint, sbool
 
 from zohra_trust.utils import company_context as ctx_service
 from zohra_trust.utils import surfaces
+from zohra_trust.utils.units import eligible_units, is_eligible
 
 # each is covered by tests/test_company_reports.py
 SAFE_REPORTS = frozenset(
@@ -20,12 +21,14 @@ SAFE_REPORTS = frozenset(
 		"General Ledger", "Trial Balance", "Trial Balance for Party", "Balance Sheet", "Profit and Loss Statement",
 		"Cash Flow", "Bank Reconciliation Statement", "Bank Clearance Summary", "Account Balance", "Financial Ratios",
 		"Budget Variance Report", "General and Payment Ledger Comparison", "Receipts and Payments Account",
+		"Day Book", "Payment Ledger",
 		# payables, receivables, purchasing
 		"Accounts Payable", "Accounts Payable Summary", "Accounts Receivable", "Accounts Receivable Summary",
 		"Supplier Ledger Summary", "Customer Ledger Summary", "Purchase Register", "Item-wise Purchase Register",
 		"Purchase Order Analysis", "Requested Items to Order and Receive", "Purchase Analytics",
 		"Purchase Order Trends", "Purchase Receipt Trends", "Purchase Invoice Trends", "Received Items To Be Billed",
 		"Supplier Quotation Comparison", "Procurement Tracker", "Payment Period Based On Invoice Date",
+		"Item-wise Purchase History", "Billed Items To Be Received",
 		# stock
 		"Stock Ledger", "Stock Balance", "Stock Projected Qty", "Stock Ageing", "Stock Analytics",
 		"Warehouse Wise Stock Balance", "Total Stock Summary", "Warehouse wise Item Balance Age and Value",
@@ -40,6 +43,7 @@ REASONS = {
 	"Itemwise Recommended Reorder Level": "It adds up every company's consumption. Use Stock Projected Qty.",
 	"Stock Qty vs Batch Qty": "It compares batches of every company. Use Batch-Wise Balance History.",
 	"Serial No Ledger": "It has no company filter. Use Stock Ledger.",
+	"Item Wise Consumption": "It has no company filter and adds up every company. Use Stock Ledger, or the Out Qty of Stock Balance.",
 }
 RUNS = (
 	"frappe.desk.query_report.run",
@@ -117,9 +121,18 @@ def check(report_name, filters, context, refuse):
 	return {**filters, "company": [context.company] if isinstance(chosen, list) else context.company}
 
 
-def company_of(prepared_report):
-	filters = frappe.db.get_value("Prepared Report", prepared_report, "filters")
-	return (frappe.parse_json(filters or "{}") or {}).get("company")
+def company_of(name, doctype="Prepared Report"):
+	"""The one company the saved filters of a finished or scheduled report name, else None."""
+	return filter_company(frappe.db.get_value(doctype, name, "filters"))
+
+
+def filter_company(filters):
+	try:
+		filters = frappe.parse_json(filters or "{}")
+	except ValueError:
+		return None
+	company = filters.get("company") if isinstance(filters, dict) else None
+	return company if isinstance(company, str) else None
 
 
 def check_prepared(name, context, refuse):
@@ -137,16 +150,89 @@ def check_file(url, context, refuse):
 		check_prepared(names[0], context, refuse)
 
 
-def prepared_condition():
-	"""SQL that lists only this company's finished reports, "" where nothing is restricted."""
+def saved_condition(doctype):
+	"""SQL that lists only this company's finished or scheduled reports, "" where nothing is restricted."""
 	context = ctx_service.current()
 	if context is None:
 		return ""
 	if context.mode != "work" or not context.company:
 		return "1=0"
-	return f"json_unquote(json_extract(`tabPrepared Report`.filters, '$.company')) = {frappe.db.escape(context.company)}"
+	column = f"`tab{doctype}`.filters"
+	# json_valid first: one unreadable row must not break the whole list
+	return f"if(json_valid({column}), json_unquote(json_extract({column}, '$.company')), null) = {frappe.db.escape(context.company)}"
 
 
-def prepared_visible(name):
+def saved_visible(name, doctype="Prepared Report"):
 	context = ctx_service.current()
-	return context is None or (context.mode == "work" and company_of(name) == context.company)
+	return context is None or (context.mode == "work" and company_of(name, doctype) == context.company)
+
+
+def email_company(doc):
+	"""The company an Auto Email Report runs in, None on a site with no unit. Refuses anything unclear.
+
+	The scheduler has no session, so the saved filters must name one unit and the report's user must be
+	allowed to work in it.
+	"""
+	if not eligible_units():
+		return None
+	company = filter_company(doc.filters)
+	if not company or not is_eligible(company):
+		frappe.throw(_("The filters of this emailed report must name one company that can be worked in"), title=_("Wrong Company"))
+	if not frappe.db.get_value("User", doc.user, "enabled") or not ctx_service.permitted(company, doc.user):
+		frappe.throw(_("{0} may not work in {1}").format(doc.user, company), title=_("Wrong Company"))
+	filters = frappe.parse_json(doc.filters)
+	check(doc.report, filters, ctx_service.Context(company, "work"), _refuse)
+	return company
+
+
+def check_email(doc, method=None):
+	"""validate and on_trash: a session changes only its own company's emailed reports."""
+	context = ctx_service.current()
+	if context:
+		stored = None if doc.is_new() else company_of(doc.name, doc.doctype)
+		named = [filter_company(doc.filters)] + ([] if doc.is_new() else [stored])
+		for company in named:
+			if context.mode != "work" or company != context.company:
+				_refuse("report", company, context)
+		from zohra_trust.utils.active_company import require_revision  # imports this module
+
+		require_revision(context)
+	if method != "on_trash":
+		email_company(doc)
+
+
+def _refuse(doctype, company, context):
+	from zohra_trust.utils.active_company import refuse  # imports this module
+
+	refuse(doctype, company, context)
+
+
+class ScopedEmailReport:
+	"""extend_doctype_class of Auto Email Report: send, download and the scheduler all build content here."""
+
+	def get_report_content(self):
+		company = email_company(self)
+		if not company:
+			return super().get_report_content()
+		previous = frappe.session.user
+		# a job has no browser: it runs as the report's user. A click keeps its own session.
+		switch = not ctx_service.request() and previous != self.user
+		if switch:
+			frappe.set_user(self.user)
+		try:
+			with ctx_service.company_context(company):
+				return super().get_report_content()
+		finally:
+			if switch:
+				frappe.set_user(previous)
+
+	def send(self):
+		try:
+			email_company(self)
+		except (frappe.ValidationError, frappe.PermissionError):
+			if ctx_service.request():
+				raise
+			# one refused report must not stop the scheduler's other reports
+			self.log_error(f"Auto Email Report {self.name} was not sent")
+			return
+		return super().send()

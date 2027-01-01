@@ -1,12 +1,12 @@
-# Report separation (Phase 3B)
+# Report separation (Phases 3B and 3B.1)
 
 Code: `zohra_trust/utils/reports.py`. Tests: `zohra_trust/tests/test_company_reports.py` (ordinary user and Administrator, units A, B, C and A again, over HTTP, with fictional data).
 
 ## Rule
 
-While a company is selected, a report runs only if it is on the list below. 41 of the 204 installed reports are on it. Every other Query or Script Report is refused. Report Builder reports run through the list views, where the existing company conditions apply.
+While a company is selected, a report runs only if it is on the list below. 45 of the 204 installed reports are on it. Every other Query or Script Report is refused. Report Builder reports run through the list views, where the existing company conditions apply.
 
-Without a selection (jobs, console, the scheduler) nothing changes.
+Without a selection (jobs, console) ERPNext behaviour applies. Emailed reports are the exception: see below.
 
 ## What the server does for every allowed report
 
@@ -17,7 +17,7 @@ Without a selection (jobs, console, the scheduler) nothing changes.
 | Other company, group company, or several companies | Refused |
 | Account, warehouse, cost center or price list of another company | Refused |
 | Report name of a saved custom report | Checked as the report it is built on |
-| Auto Email Report, send or download | Its saved filters must name the selected company |
+| Auto Email Report | Saved filters must name one unit that the report's user may work in, and the report must be on this list. Checked on save, enable, send, download and scheduled run. Listed, opened, changed and deleted only in that company. The scheduler runs it as that user inside that company; a refusal is logged and nothing is sent |
 | Prepared report | Listed, opened, downloaded and reused only in the company it was run for; its private file too |
 | Export to CSV or Excel | Same check as running it; CSV and real .xlsx files checked over HTTP. Native export permission still applies |
 | Export in background | Refused: Frappe attaches the file to the Report, where nothing records its company |
@@ -72,6 +72,10 @@ Without a selection (jobs, console, the scheduler) nothing changes.
 | Trial Balance for Party | Script Report | accounts | Link | query builder, get_all/get_list, shared helper | no | Rows checked for other units |
 | Warehouse Wise Stock Balance | Script Report | stock | Link | query builder, get_all/get_list | no | Rows checked for other units |
 | Warehouse wise Item Balance Age and Value | Script Report | stock | Link | query builder, get_all/get_list, shared helper | no | Rows checked for other units |
+| Day Book | Script Report | accounts | Link | query builder, match conditions | no | Rows checked for other units |
+| Payment Ledger | Script Report | accounts | Link | query builder, match conditions | no | Rows checked for other units |
+| Item-wise Purchase History | Script Report | buying | Link | query builder, match conditions | no | Rows checked for other units |
+| Billed Items To Be Received | Script Report | accounts | Link | query builder | no | Rows checked for other units |
 
 "Rows checked" means that no name, account or warehouse suffix, cheque number or telling amount of another unit appears in the result, chart or summary.
 
@@ -83,6 +87,7 @@ Without a selection (jobs, console, the scheduler) nothing changes.
 | Item Prices | It mixes every company's purchase rates. Use the Item Price list. |
 | Itemwise Recommended Reorder Level | It adds up every company's consumption. Use Stock Projected Qty. |
 | Serial No Ledger | It has no company filter. Use Stock Ledger. |
+| Item Wise Consumption | It has no company filter and adds up every company. Use Stock Ledger, or Out Qty in Stock Balance. |
 | Stock Qty vs Batch Qty | It compares batches of every company. Use Batch-Wise Balance History. |
 | Stock and Account Value Comparison | It needs perpetual inventory, which the trust keeps off. |
 
@@ -96,20 +101,13 @@ All other unlisted reports show: "It has not been checked for company separation
 | Purchasing and suppliers | Purchase Register, Item-wise Purchase Register, Accounts Payable, Supplier Ledger Summary, Purchase Order Analysis, Requested Items to Order and Receive |
 | Stock and hostel kitchen | Stock Balance, Stock Ledger, Stock Projected Qty, Stock Ageing, Item Shortage Report |
 
-Blocked reports that may matter, to be checked before enabling (ask the trust which it uses):
-
-| Report | State |
-|---|---|
-| Day Book, Payment Ledger | Have a company filter; not read or tested |
-| Item-wise Purchase History, Billed Items To Be Received | Have a company filter; not read or tested |
-| Items To Be Requested, Item Wise Consumption, Batch Item Expiry Status | No company filter on screen; would need a replacement or a code change |
+Still blocked and unchecked: Items To Be Requested and Batch Item Expiry Status (no company filter on screen).
 
 ## Not covered
 
 - Dashboard charts and number cards that compute their own figures.
-- Report Builder reports were not tested one by one.
+- Report Builder reports on screen were not tested one by one. Emailing a Report Builder report is refused.
 - Food Expenditure Statement, Boarding Attendance, Result Sheet of Inmates and Report Pack are documents, not reports. Their company separation is the Phase 2 document rule.
-- Drill-down was checked in the browser from Trial Balance to General Ledger only.
-- Excel export of a prepared report, and actual sending of an Auto Email Report, were not tested. Auto Email download was.
-- An Auto Email Report can be saved with another unit's filters. It is refused on send and download while a company is selected; the scheduler sends it as saved.
+- Drill-downs checked in the browser: Trial Balance, Balance Sheet and Profit and Loss to General Ledger, and Accounts Payable to the invoice.
+- Emailed reports were tested with the mail call intercepted. No real mail was sent, and a queued `Email Queue` row carries no company (System Manager only).
 - Consolidated reports are Phase 5.

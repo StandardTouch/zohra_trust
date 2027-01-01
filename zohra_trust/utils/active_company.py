@@ -45,6 +45,8 @@ NAMED_DOCUMENT_METHODS = (
 	"frappe.desk.notifications.get_open_count",
 )
 PRICES = ("Price List", "Item Price")
+# reports saved with filters: they belong to the company those filters name
+SAVED_REPORTS = ("Prepared Report", "Auto Email Report")
 # bulk actions: the named documents are checked before anything is queued
 BULK_METHODS = {
 	"frappe.desk.reportview.delete_items": "items",
@@ -188,8 +190,8 @@ def query_conditions(user=None, doctype=None):
 	"""Lists, link searches and counts. ERPNext's get_all skips this, so our own code must check for itself."""
 	if doctype in PRICES:
 		return price_condition(doctype, user)
-	if doctype == "Prepared Report":
-		return reports.prepared_condition()
+	if doctype in SAVED_REPORTS:
+		return reports.saved_condition(doctype)
 	field = company_field(doctype)
 	parents = [] if field or not doctype or not frappe.get_meta(doctype).istable else owned_parents(doctype)
 	if not field and not parents:
@@ -228,8 +230,8 @@ def has_permission(doc, ptype=None, user=None, debug=False):
 	"""
 	if doc.doctype in PRICES and not doc.is_new():
 		return price_visible(doc.doctype, doc.name, doc.get("price_list"))
-	if doc.doctype == "Prepared Report" and not doc.is_new():
-		return reports.prepared_visible(doc.name)
+	if doc.doctype in SAVED_REPORTS and not doc.is_new():
+		return reports.saved_visible(doc.name, doc.doctype)
 	field = company_field(doc.doctype)
 	if not field or (user and user != frappe.session.user):
 		return True
@@ -250,7 +252,7 @@ def guard(doc, method=None, *args, **kwargs):
 	"""Opening and every write, ignore_permissions included."""
 	if doc.doctype in PRICES:
 		return guard_prices(doc, method)
-	if doc.doctype == "Prepared Report" and method == "onload" and not reports.prepared_visible(doc.name):
+	if doc.doctype in SAVED_REPORTS and method == "onload" and not reports.saved_visible(doc.name, doc.doctype):
 		refuse("report", None, ctx_service.current())
 	field = company_field(doc.doctype)
 	if not field:
@@ -456,6 +458,10 @@ def check_request():
 		if doctype == "Prepared Report":
 			for name in names:
 				reports.check_prepared(name, context, refuse)
+		elif doctype == "Auto Email Report":
+			for name in names:
+				if not reports.saved_visible(name, doctype):
+					refuse("report", None, context)
 		reports.check_request(method, context, refuse)
 
 

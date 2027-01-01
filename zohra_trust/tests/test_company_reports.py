@@ -43,6 +43,10 @@ def filters_for(company):
 		"Budget Variance Report": {"from_fiscal_year": "2026-2027", "to_fiscal_year": "2026-2027", "period": "Yearly", "budget_against": "Cost Center"},
 		"General and Payment Ledger Comparison": {"period_start_date": "2026-04-01", "period_end_date": "2026-05-31"},
 		"Receipts and Payments Account": PERIOD,
+		"Day Book": {**PERIOD, "detailed": 1},
+		"Payment Ledger": {"period_start_date": "2026-04-01", "period_end_date": "2026-05-31"},
+		"Item-wise Purchase History": {"from_date": "2026-04-01", "to_date": "2027-03-31"},
+		"Billed Items To Be Received": {"posting_date": "2026-05-31"},
 		"Accounts Payable": AGEING,
 		"Accounts Payable Summary": AGEING,
 		"Accounts Receivable": AGEING,
@@ -389,7 +393,9 @@ class TestCompanyReports(FrappeTestCase):
 				self.assertAlmostEqual(total["receipts"], total["payments"], 2)
 				opening = self.gl(company, f"{cash_and_bank} and g.posting_date<'2026-04-01'")
 				got = sum(named(paper, "particulars", f"Opening balance ({k})")["receipts"] for k in ("Cash", "Bank"))
-				self.assertAlmostEqual(got, opening[0] - opening[1], 2)
+				# the unit's opening journal is dated inside the period: funds against Temporary Opening, not a receipt
+				self.assertAlmostEqual(got, opening[0] - opening[1] + report_data.OPENING[company], 2)
+				self.assertNotIn("Temporary Opening", [r.get("particulars") for r in paper])
 				got = sum(named(paper, "particulars", f"Closing balance ({k})")["payments"] for k in ("Cash", "Bank"))
 				self.assertAlmostEqual(got, closing_money[0] - closing_money[1], 2)
 
@@ -507,3 +513,108 @@ class TestCompanyReports(FrappeTestCase):
 					self.assertIn(f"Cash - {UNITS[company]}", text)
 					self.assertEqual([mark for mark in foreign_marks(company) if mark in text], [])
 
+	def test_opening_entries_are_opening_balances_not_receipts(self):
+		from zohra_trust.trust_operations.report.receipts_and_payments_account.receipts_and_payments_account import execute
+
+		abbr = UNITS[A]
+		cash, bank = f"Cash - {abbr}", frappe.db.get_value("Account", {"company": A, "account_type": "Bank", "is_group": 0})
+		temporary = frappe.db.get_value("Account", {"company": A, "account_type": "Temporary"})
+
+		def paper(start, end="2026-06-30"):
+			rows = execute({"company": A, "from_date": start, "to_date": end})[1]
+			return {r["particulars"]: (r["receipts"], r["payments"]) for r in rows}
+
+		def openings(rows):
+			return rows["Opening balance (Cash)"][0], rows["Opening balance (Bank)"][0]
+
+		before = {start: paper(start) for start in ("2026-05-01", "2026-06-01", "2026-06-20")}
+		# flagged the ERPNext way, and an unflagged one against Temporary Opening
+		one = report_data.journal(A, "2026-06-10", cash, temporary, 700, is_opening="Yes")
+		two = report_data.journal(A, "2026-06-10", bank, temporary, 900)
+		for entry in (one, two):
+			self.addCleanup(entry.cancel)
+		for start, old in before.items():
+			with self.subTest(start=start):
+				new = paper(start)
+				self.assertEqual(openings(new), (openings(old)[0] + 700, openings(old)[1] + 900))
+				self.assertNotIn("Temporary Opening", new)
+				self.assertEqual(new["Total"][0], new["Total"][1])
+				self.assertEqual(new["Total"][0], old["Total"][0] + 1600)  # once, not twice
+		# a period ending before the entries does not see them
+		self.assertEqual(openings(paper("2026-05-01", "2026-06-09")), openings(before["2026-05-01"]))
+		self.assertEqual(frappe.db.count("GL Entry", {"voucher_no": one.name, "is_cancelled": 0}), 2)
+
+	def test_emailed_reports_belong_to_their_company(self):
+		def mail(company, **values):
+			doc = frappe.get_doc(
+				{"doctype": "Auto Email Report", "report": "General Ledger", "user": USER, "email_to": USER, "format": "CSV",
+				 "frequency": "Daily", "enabled": 1,
+				 "filters": json.dumps({"company": company, **PERIOD, "categorize_by": "Categorize by Voucher (Consolidated)"}), **values}
+			)  # fmt: skip
+			return doc
+
+		for bad in (None, [A, B], "Setup Co Missing"):
+			with self.subTest(company=bad):
+				self.assertRaises(frappe.ValidationError, mail(bad).insert)
+		self.assertRaises(frappe.ValidationError, mail(A, report="Item Prices").insert)
+		docs = {company: mail(company, name=f"Zt Sched {UNITS[company]}").insert() for company in (A, B)}
+		for doc in docs.values():
+			self.addCleanup(frappe.db.commit)
+			self.addCleanup(frappe.delete_doc, "Auto Email Report", doc.name, force=True)
+		frappe.db.commit()
+
+		# the scheduler: no session, no browser. The mail transport is intercepted; nothing is queued or sent.
+		sent = []
+		with patch.object(frappe, "sendmail", lambda **kw: sent.append(kw)):
+			for company, doc in docs.items():
+				with self.subTest(scheduled=company):
+					frappe.get_doc("Auto Email Report", doc.name).send()
+					text = str(sent[-1]["attachments"][0]["fcontent"])
+					self.assertIn(f"Cash - {UNITS[company]}", text)
+					self.assertEqual([m for m in (f" - {UNITS[c]}" for c in UNITS if c != company) if m in text], [])
+					self.assertEqual(frappe.session.user, "Administrator")
+					self.assertIsNone(frappe.flags.zohra_company)
+			self.assertEqual(len(sent), 2)
+			# saved filters tampered with behind validation: refused and logged, nothing sent
+			frappe.db.set_value("Auto Email Report", docs[A].name, "filters", json.dumps(PERIOD))
+			frappe.get_doc("Auto Email Report", docs[A].name).send()
+			self.assertEqual(len(sent), 2)
+			frappe.db.set_value("Auto Email Report", docs[A].name, "filters", docs[A].filters)
+
+		device = self.device(B)
+		listed = [r["name"] for r in device.call("get", "/api/resource/Auto%20Email%20Report?limit_page_length=0").json.get("data", [])]
+		self.assertNotIn(docs[A].name, listed)
+		admin = self.device(B, user="Administrator")
+		url = f"/api/resource/Auto%20Email%20Report/{quote(docs[A].name)}"
+		self.assertGreaterEqual(admin.call("get", url).status_code, 400)
+		self.assertGreaterEqual(admin.call("put", url, json={"enabled": 0}).status_code, 400)
+		self.assertGreaterEqual(admin.call("delete", url).status_code, 400)
+		self.assertEqual(admin.call("get", f"/api/resource/Auto%20Email%20Report/{quote(docs[B].name)}").status_code, 200)
+		created = admin.call("post", "/api/resource/Auto%20Email%20Report", json=mail(A, name="Zt Cross").as_dict(no_nulls=True))
+		self.assertGreaterEqual(created.status_code, 400)
+		self.assertFalse(frappe.db.exists("Auto Email Report", "Zt Cross"))
+
+	def test_prepared_reports_export_and_failures_stay_in_their_company(self):
+		from frappe.core.doctype.prepared_report.prepared_report import generate_report
+
+		device = self.device(A, user="Administrator")
+		url = "/api/method/frappe.core.doctype.prepared_report.prepared_report.make_prepared_report"
+		name = device.call("post", url, json={"report_name": "Stock Balance", "filters": PERIOD}).json["message"]["name"]
+		failed = device.call("post", url, json={"report_name": "Stock Balance", "filters": {**PERIOD, "item_group": "Products"}}).json["message"]["name"]
+		frappe.db.rollback()
+		generate_report(name)
+		frappe.db.set_value("Prepared Report", failed, {"status": "Error", "error_message": "Zt failure"})
+		frappe.db.commit()
+		filters = {**PERIOD, "prepared_report_name": name}
+		response = self.export(device, "Stock Balance", filters)
+		self.assertEqual(response.status_code, 200, response.get_data()[:600])
+		text = json.dumps(self.sheet(response.get_data()), default=str)
+		self.assertIn(f"Hostel Store - {UNITS[A]}", text)
+		self.assertEqual([m for m in foreign_marks(A) if m in text], [])
+		path = f"/api/resource/Prepared%20Report/{failed}"
+		self.assertEqual(device.call("get", path).status_code, 200)
+		self.assertEqual(device.switch(B).status_code, 200)
+		self.assertGreaterEqual(self.export(device, "Stock Balance", filters).status_code, 400)
+		self.assertGreaterEqual(device.call("get", path).status_code, 400)
+		listed = [r["name"] for r in device.call("get", "/api/resource/Prepared%20Report?limit_page_length=0").json["data"]]
+		self.assertFalse({name, failed} & set(listed))
